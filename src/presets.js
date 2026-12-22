@@ -234,5 +234,89 @@ const PRESETS = [
       // Copper trigger wire sticking out to the left
       rect(rx - 44, midY, rx - 8, midY + 2, EL.COPPER);
     }
-  }
+  },
+  {
+    id: 'aquarium',
+    name: 'Aquarium Ecosystem',
+    desc: 'Glass tank with Sand & Gravel bed, Water, Kelp, Algae, Plankton, bottom-feeding Shrimp & swimming Fish!',
+    build(eng) {
+      eng.clear();
+      const W = eng.w, H = eng.h;
+      const x1 = Math.floor(W * 0.10), x2 = Math.floor(W * 0.90);
+      const y1 = Math.floor(H * 0.24), y2 = Math.floor(H * 0.88);
+
+      // Thick Glass aquarium tank
+      for (let x = x1; x <= x2; x++) {
+        for (let t = 0; t < 4; t++) eng.setCell(x, y2 - t, EL.GLASS);
+      }
+      for (let y = y1; y <= y2; y++) {
+        for (let t = 0; t < 4; t++) {
+          eng.setCell(x1 + t, y, EL.GLASS);
+          eng.setCell(x2 - t, y, EL.GLASS);
+        }
+      }
+
+      // Sand & Gravel substrate bed + decorative Stone reef rocks
+      const bedTop = y2 - 14;
+      for (let x = x1 + 4; x <= x2 - 4; x++) {
+        const hOff = Math.round(Math.sin(x * 0.09) * 3);
+        for (let y = bedTop + hOff; y < y2 - 4; y++) {
+          eng.setCell(x, y, (y > bedTop + hOff + 4 || (x + y) % 5 === 0) ? EL.GRAVEL : EL.SAND);
+        }
+      }
+      // Small Stone mound on right for Coral
+      const rx = Math.floor(W * 0.70);
+      for (let dy = -6; dy <= 4; dy++) {
+        for (let dx = -10; dx <= 10; dx++) {
+          if (dx * dx * 0.35 + dy * dy <= 28) eng.setCell(rx + dx, bedTop + dy, EL.STONE);
+        }
+      }
+
+      // Fill tank with Salt Water up to y1 + 8
+      for (let y = y1 + 8; y < bedTop + 3; y++) {
+        for (let x = x1 + 4; x <= x2 - 4; x++) {
+          if (eng.mat[y * W + x] === 0) eng.setCell(x, y, EL.SALT_WATER);
+        }
+      }
+
+      // Plant Kelp stalks on the left/center substrate
+      const kelpXs = [Math.floor(W * 0.22), Math.floor(W * 0.28), Math.floor(W * 0.44), Math.floor(W * 0.56)];
+      for (const kx of kelpXs) {
+        for (let dy = 0; dy < 22; dy++) {
+          const sway = Math.round(Math.sin(dy * 0.35) * 1.2);
+          eng.setCell(kx + sway, bedTop - 2 - dy, EL.KELP);
+        }
+      }
+
+      // Seed Coral on the Stone reef
+      for (let dx = -5; dx <= 5; dx += 3) {
+        for (let dy = 0; dy < 8; dy++) eng.setCell(rx + dx, bedTop - 7 - dy, EL.CORAL);
+      }
+
+      // Seed Algae patches & drifting Plankton
+      for (let k = 0; k < 28; k++) {
+        const ax = x1 + 8 + ((Math.random() * (x2 - x1 - 16)) | 0);
+        const ay = bedTop - 4 - ((Math.random() * 14) | 0);
+        if (eng.mat[ay * W + ax] === EL.SALT_WATER) eng.setCell(ax, ay, EL.ALGAE);
+      }
+      for (let k = 0; k < 34; k++) {
+        const px = x1 + 10 + ((Math.random() * (x2 - x1 - 20)) | 0);
+        const py = y1 + 16 + ((Math.random() * (bedTop - y1 - 30)) | 0);
+        if (eng.mat[py * W + px] === EL.SALT_WATER) eng.setCell(px, py, EL.PLANKTON);
+      }
+
+      // Add Bottom-dwelling Shrimp along the bed
+      for (let k = 0; k < 10; k++) {
+        const sx = x1 + 12 + ((Math.random() * (x2 - x1 - 24)) | 0);
+        eng.setCell(sx, bedTop - 5, EL.SHRIMP);
+      }
+
+      // Add Swimming Fish school
+      for (let k = 0; k < 14; k++) {
+        const fx = x1 + 14 + ((Math.random() * (x2 - x1 - 28)) | 0);
+        const fy = y1 + 18 + ((Math.random() * (bedTop - y1 - 36)) | 0);
+        eng.setCell(fx, fy, EL.FISH);
+      }
+    }
+  },
 ];

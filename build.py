@@ -19,6 +19,7 @@ html = f"""<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="icon" href="data:,">
 <title>Crucible Sandbox — Pixel Element &amp; Metallurgy Sim</title>
 <style>
@@ -34,6 +35,7 @@ html = f"""<!DOCTYPE html>
       <button id="btn-step" class="top-btn">+1</button>
       <button id="btn-heatview" class="top-btn">Thermal</button>
       <button id="btn-presets" class="top-btn">Presets</button>
+      <button id="btn-save" class="top-btn">Save</button>
       <button id="btn-clear" class="top-btn">Clear</button>
       <button id="btn-sound" class="top-btn">SFX</button>
     </div>
@@ -42,6 +44,7 @@ html = f"""<!DOCTYPE html>
   <main id="stage">
     <canvas id="sim-canvas"></canvas>
     <div id="inspector">Empty · 20°C</div>
+    <button id="zoom-reset" class="hidden" type="button">1.0x · Reset</button>
     <div id="brush-ring"></div>
   </main>
 
@@ -59,19 +62,35 @@ html = f"""<!DOCTYPE html>
         <span id="active-swatch"></span>
         <span id="active-label">Gold</span>
       </div>
-      <div id="size-group">
-        <button class="size-btn" data-size="1">1</button>
-        <button class="size-btn" data-size="3">3</button>
-        <button class="size-btn active" data-size="6">6</button>
-        <button class="size-btn" data-size="12">12</button>
-        <button class="size-btn" data-size="20">20</button>
+      <div id="size-control">
+        <span class="size-lbl">Size</span>
+        <span id="size-dot-wrap"><span id="size-dot"></span></span>
+        <input id="size-slider" type="range" min="1" max="30" value="6" aria-label="Brush size">
+        <span id="size-val">6</span>
       </div>
-      <input id="el-search" type="search" placeholder="Search 150+..." autocomplete="off">
+      <input id="el-search" type="search" placeholder="Search 185+..." autocomplete="off">
     </div>
 
     <div id="cat-tabs"></div>
+    <div id="el-info">
+      <div id="el-info-head">
+        <span id="el-info-name">Gold</span>
+        <span id="el-info-badges"></span>
+      </div>
+      <div id="el-info-desc"></div>
+    </div>
     <div id="el-grid"></div>
   </section>
+</div>
+
+<div id="save-modal" class="modal hidden">
+  <div class="modal-card">
+    <div class="modal-head">
+      <span>Save / Load Slots</span>
+      <button id="btn-close-save" class="top-btn">Close</button>
+    </div>
+    <div id="save-list"></div>
+  </div>
 </div>
 
 <div id="preset-modal" class="modal hidden">

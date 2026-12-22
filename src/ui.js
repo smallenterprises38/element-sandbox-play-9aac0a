@@ -47,10 +47,65 @@
     curGY: -1,
   };
 
+  // ==================== ZOOM & PAN VIEWPORT ====================
+  const zoomResetBtn = document.getElementById('zoom-reset');
+  const view = { zoom: 1.0, panX: 0, panY: 0 };
+  const MIN_ZOOM = 1.0;
+  const MAX_ZOOM = 4.5;
+
+  function clampView() {
+    view.zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, view.zoom));
+    const sw = stage.clientWidth || 1;
+    const sh = stage.clientHeight || 1;
+    const minPanX = sw - sw * view.zoom;
+    const minPanY = sh - sh * view.zoom;
+    view.panX = Math.max(minPanX, Math.min(0, view.panX));
+    view.panY = Math.max(minPanY, Math.min(0, view.panY));
+  }
+
+  function applyViewTransform() {
+    clampView();
+    canvas.style.transform = `translate(${view.panX.toFixed(2)}px, ${view.panY.toFixed(2)}px) scale(${view.zoom.toFixed(4)})`;
+    if (zoomResetBtn) {
+      if (view.zoom > 1.05) {
+        zoomResetBtn.textContent = `${view.zoom.toFixed(1)}x · Reset`;
+        zoomResetBtn.classList.remove('hidden');
+      } else {
+        zoomResetBtn.classList.add('hidden');
+      }
+    }
+  }
+
+  function setZoomAt(newZoom, stageX, stageY) {
+    const clamped = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, newZoom));
+    const cx = (stageX - view.panX) / view.zoom;
+    const cy = (stageY - view.panY) / view.zoom;
+    view.zoom = clamped;
+    view.panX = stageX - cx * clamped;
+    view.panY = stageY - cy * clamped;
+    applyViewTransform();
+  }
+
+  function resetView() {
+    view.zoom = 1.0;
+    view.panX = 0;
+    view.panY = 0;
+    applyViewTransform();
+  }
+
+  if (zoomResetBtn) {
+    zoomResetBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+    zoomResetBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      resetView();
+    });
+  }
+
   // Expose QA / inspection API
   window.__SANDBOX__ = {
     engine,
     state,
+    view,
     EL,
     ELEMENTS,
     BASE_ELEMENT_IDS,
@@ -59,6 +114,12 @@
     setMode: (m) => setMode(m),
     selectElement: (id) => selectElement(id),
     loadPreset: (id) => loadPreset(id),
+    saveSlot: (n) => saveSlot(n),
+    loadSlot: (n) => loadSlot(n),
+    setBrushSize: (s) => setBrushSize(s),
+    setZoom: (z, px = 0, py = 0) => { view.zoom = z; view.panX = px; view.panY = py; applyViewTransform(); },
+    resetView: () => resetView(),
+    clientToGrid: (cx, cy) => clientToGrid(cx, cy),
   };
 
   // ==================== COORDINATE MAPPING ====================
@@ -86,7 +147,10 @@
                el.state === STATE_LIQUID ? 'Liquid' :
                el.state === STATE_GAS ? 'Gas' :
                el.state === STATE_POWDER ? 'Powder' : 'Solid';
-    inspectorEl.textContent = `${el.name} · ${ph} · ${t}°C`;
+    const extra = id === EL.SWITCH ? (engine.life[i] === 1 ? ' · ON' : ' · OFF') :
+                  id === EL.GATE ? (engine.life[i] > 0 ? ' · OPEN' : ' · CLOSED') :
+                  id === EL.LAMP ? (engine.life[i] > 0 ? ' · LIT' : ' · OFF') : '';
+    inspectorEl.textContent = `${el.name}${extra} · ${ph} · ${t}°C`;
   }
 
   function updateBrushRing(clientX, clientY, visible) {
@@ -94,24 +158,27 @@
       brushRing.style.display = 'none';
       return;
     }
-    const rect = canvas.getBoundingClientRect();
-    const scaleX = rect.width / engine.w;
+    const stageRect = stage.getBoundingClientRect();
+    const canvasRect = canvas.getBoundingClientRect();
+    const scaleX = canvasRect.width / engine.w;
     const pxDiameter = Math.max(8, (state.brushSize * 2 + 1) * scaleX);
     brushRing.style.display = 'block';
     brushRing.style.width = pxDiameter + 'px';
     brushRing.style.height = pxDiameter + 'px';
-    brushRing.style.left = (clientX - rect.left) + 'px';
-    brushRing.style.top = (clientY - rect.top) + 'px';
+    brushRing.style.left = (clientX - stageRect.left) + 'px';
+    brushRing.style.top = (clientY - stageRect.top) + 'px';
     const colors = {
-      paint: '#e8963a',
+      paint: '#d8cfc4',
       heat:  '#f07a32',
       mix:   '#dfb05a',
-      cool:  '#cfd4df',
-      erase: '#9a8e82',
+      cool:  '#dce1ec',
+      erase: '#9e9286',
       spark: '#f2ce52',
       blast: '#dc4e34',
+      lightning: '#f4d268',
     };
-    brushRing.style.borderColor = colors[state.mode] || '#e8963a';
+    brushRing.className = 'mode-' + state.mode;
+    brushRing.style.borderColor = colors[state.mode] || '#d8cfc4';
   }
 
   // ==================== BRESENHAM STROKE APPLICATION ====================
@@ -125,10 +192,12 @@
       case 'mix':   engine.applyMoveMixBrush(gx, gy, Math.max(4, r), vx, vy); break;
       case 'spark': engine.applySparkBrush(gx, gy, r); break;
       case 'blast': engine.explode(gx, gy, Math.max(5, r + 3), 1600); break;
+      case 'lightning': engine.applyLightningBrush(gx, gy, r); break;
     }
   }
 
   function strokeLine(x0, y0, x1, y1) {
+    engine.beginBrushFrame();
     const vx = x1 - x0;
     const vy = y1 - y0;
     let dx = Math.abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
@@ -145,32 +214,116 @@
     }
   }
 
-  canvas.addEventListener('pointerdown', (e) => {
+  // ==================== MULTI-TOUCH PINCH-ZOOM, PAN & SINGLE-FINGER DRAW ====================
+  const activePointers = new Map(); // pointerId -> { x, y }
+  let activeDrawPointerId = null;
+  let gestureSuppressed = false;
+  let pinchPrevMidX = 0;
+  let pinchPrevMidY = 0;
+  let pinchPrevDist = 0;
+  let pinchActive = false;
+
+  function getTwoPointerMetrics() {
+    const pts = Array.from(activePointers.values());
+    const p1 = pts[0], p2 = pts[1];
+    const stageRect = stage.getBoundingClientRect();
+    const midX = ((p1.x + p2.x) * 0.5) - stageRect.left;
+    const midY = ((p1.y + p2.y) * 0.5) - stageRect.top;
+    const dist = Math.max(10, Math.hypot(p2.x - p1.x, p2.y - p1.y));
+    return { midX, midY, dist };
+  }
+
+  stage.addEventListener('pointerdown', (e) => {
+    if (e.target === zoomResetBtn) return;
     e.preventDefault();
     audio.ensure();
-    canvas.setPointerCapture(e.pointerId);
+    try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    // As soon as 2+ fingers touch, immediately cancel any draw stroke and switch to pinch/pan!
+    if (activePointers.size >= 2) {
+      state.pointerDown = false;
+      activeDrawPointerId = null;
+      gestureSuppressed = true;
+      updateBrushRing(0, 0, false);
+      const m = getTwoPointerMetrics();
+      pinchPrevMidX = m.midX;
+      pinchPrevMidY = m.midY;
+      pinchPrevDist = m.dist;
+      pinchActive = true;
+      return;
+    }
+
+    // Single finger down (only draw if not exiting a multi-touch gesture)
+    if (gestureSuppressed) return;
     const { gx, gy } = clientToGrid(e.clientX, e.clientY);
+
+    // Interactive Switch tap-to-toggle: tapping directly on an existing Switch in any non-erase mode toggles ON/OFF!
+    if (state.mode !== 'erase' && engine.mat[gy * engine.w + gx] === EL.SWITCH) {
+      engine.toggleSwitchCluster(gx, gy);
+      engine.render(ctx);
+      updateInspector(gx, gy);
+      return;
+    }
+
+    activeDrawPointerId = e.pointerId;
     state.pointerDown = true;
     state.lastGX = gx;
     state.lastGY = gy;
     state.curGX = gx;
     state.curGY = gy;
+    engine.beginBrushFrame();
     applyAt(gx, gy, 0, 0);
     updateInspector(gx, gy);
     updateBrushRing(e.clientX, e.clientY, true);
   });
 
-  canvas.addEventListener('pointermove', (e) => {
+  stage.addEventListener('pointermove', (e) => {
+    if (activePointers.has(e.pointerId)) {
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+
+    // Two-finger pinch-zoom + pan
+    if (activePointers.size >= 2) {
+      e.preventDefault();
+      state.pointerDown = false;
+      activeDrawPointerId = null;
+      gestureSuppressed = true;
+      updateBrushRing(0, 0, false);
+
+      const m = getTwoPointerMetrics();
+      if (!pinchActive) {
+        pinchPrevMidX = m.midX;
+        pinchPrevMidY = m.midY;
+        pinchPrevDist = m.dist;
+        pinchActive = true;
+        return;
+      }
+      const scaleFactor = m.dist / Math.max(10, pinchPrevDist);
+      const newZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, view.zoom * scaleFactor));
+      const cx = (pinchPrevMidX - view.panX) / view.zoom;
+      const cy = (pinchPrevMidY - view.panY) / view.zoom;
+      view.zoom = newZoom;
+      view.panX = m.midX - cx * newZoom;
+      view.panY = m.midY - cy * newZoom;
+      applyViewTransform();
+
+      pinchPrevMidX = m.midX;
+      pinchPrevMidY = m.midY;
+      pinchPrevDist = m.dist;
+      return;
+    }
+
     const { gx, gy } = clientToGrid(e.clientX, e.clientY);
     state.curGX = gx;
     state.curGY = gy;
     updateInspector(gx, gy);
-    if (e.pointerType === 'mouse' || state.pointerDown) {
+    if (!gestureSuppressed && (e.pointerType === 'mouse' || state.pointerDown)) {
       updateBrushRing(e.clientX, e.clientY, true);
     }
-    if (!state.pointerDown) return;
+    if (!state.pointerDown || gestureSuppressed || e.pointerId !== activeDrawPointerId) return;
     e.preventDefault();
-    if (state.mode === 'blast') {
+    if (state.mode === 'blast' || state.mode === 'lightning') {
       if (Math.hypot(gx - state.lastGX, gy - state.lastGY) >= 6) {
         applyAt(gx, gy, 0, 0);
         state.lastGX = gx;
@@ -183,13 +336,38 @@
     }
   });
 
-  const endPointer = () => {
-    state.pointerDown = false;
-    updateBrushRing(0, 0, false);
+  const endPointer = (e) => {
+    activePointers.delete(e.pointerId);
+    if (e.pointerId === activeDrawPointerId) {
+      state.pointerDown = false;
+      activeDrawPointerId = null;
+    }
+    if (activePointers.size < 2) {
+      pinchActive = false;
+    }
+    if (activePointers.size === 0) {
+      gestureSuppressed = false;
+      state.pointerDown = false;
+      activeDrawPointerId = null;
+      updateBrushRing(0, 0, false);
+    }
   };
-  canvas.addEventListener('pointerup', endPointer);
-  canvas.addEventListener('pointercancel', endPointer);
-  canvas.addEventListener('pointerleave', () => { if (!state.pointerDown) updateBrushRing(0, 0, false); });
+  stage.addEventListener('pointerup', endPointer);
+  stage.addEventListener('pointercancel', endPointer);
+  stage.addEventListener('pointerleave', () => {
+    if (!state.pointerDown && activePointers.size === 0) updateBrushRing(0, 0, false);
+  });
+
+  // Desktop mouse-wheel zoom around cursor
+  stage.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const stageRect = stage.getBoundingClientRect();
+    const sx = e.clientX - stageRect.left;
+    const sy = e.clientY - stageRect.top;
+    const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+    setZoomAt(view.zoom * factor, sx, sy);
+    updateBrushRing(e.clientX, e.clientY, true);
+  }, { passive: false });
 
   // ==================== TOP BAR CONTROLS ====================
   const btnPlay = document.getElementById('btn-play');
@@ -254,11 +432,123 @@
     if (e.target === presetModal) presetModal.classList.add('hidden');
   });
 
+  // ==================== 3-SLOT SAVE / LOAD (localStorage) ====================
+  const btnSave = document.getElementById('btn-save');
+  const saveModal = document.getElementById('save-modal');
+  const saveList = document.getElementById('save-list');
+  const btnCloseSave = document.getElementById('btn-close-save');
+
+  function slotKey(n) { return 'crucible_v2_slot_' + n; }
+
+  function saveSlot(n) {
+    try {
+      const data = engine.serialize();
+      let cells = 0;
+      for (let i = 0; i < engine.n; i++) if (engine.mat[i] !== 0) cells++;
+      const payload = { savedAt: Date.now(), cells, data };
+      localStorage.setItem(slotKey(n), JSON.stringify(payload));
+      renderSaveSlots();
+      return true;
+    } catch (err) {
+      return false;
+    }
+  }
+
+  function loadSlot(n) {
+    try {
+      const raw = localStorage.getItem(slotKey(n));
+      if (!raw) return false;
+      const payload = JSON.parse(raw);
+      if (!payload || !payload.data) return false;
+      const ok = engine.deserialize(payload.data);
+      if (ok) {
+        engine.render(ctx);
+        if (saveModal) saveModal.classList.add('hidden');
+      }
+      return ok;
+    } catch (err) {
+      return false;
+    }
+  }
+
+  function renderSaveSlots() {
+    if (!saveList) return;
+    saveList.innerHTML = '';
+    for (let n = 1; n <= 3; n++) {
+      let meta = null;
+      try {
+        const raw = localStorage.getItem(slotKey(n));
+        if (raw) meta = JSON.parse(raw);
+      } catch (_) {}
+      const row = document.createElement('div');
+      row.className = 'save-slot';
+      const infoText = meta
+        ? (meta.cells + ' px · ' + new Date(meta.savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))
+        : 'Empty slot';
+      row.innerHTML =
+        '<div class="save-meta"><span class="save-name">Slot ' + n + '</span><span class="save-info">' + infoText + '</span></div>' +
+        '<div class="save-btns">' +
+          '<button class="save-action primary" data-act="save">Save</button>' +
+          '<button class="save-action" data-act="load"' + (meta ? '' : ' disabled') + '>Load</button>' +
+        '</div>';
+      row.querySelector('[data-act="save"]').addEventListener('click', () => saveSlot(n));
+      row.querySelector('[data-act="load"]').addEventListener('click', () => loadSlot(n));
+      saveList.appendChild(row);
+    }
+  }
+
+  if (btnSave && saveModal) {
+    btnSave.addEventListener('click', () => {
+      renderSaveSlots();
+      saveModal.classList.remove('hidden');
+    });
+    btnCloseSave.addEventListener('click', () => saveModal.classList.add('hidden'));
+    saveModal.addEventListener('click', (e) => {
+      if (e.target === saveModal) saveModal.classList.add('hidden');
+    });
+  }
+
+
   // ==================== ONE-TAP MODE BAR & BRUSH SIZE ====================
   const modeButtons = document.querySelectorAll('.mode-btn');
   const activeBadge = document.getElementById('active-badge');
   const activeSwatch = document.getElementById('active-swatch');
   const activeLabel = document.getElementById('active-label');
+
+  const infoNameEl = document.getElementById('el-info-name');
+  const infoBadgesEl = document.getElementById('el-info-badges');
+  const infoDescEl = document.getElementById('el-info-desc');
+
+  function updateInfoStrip() {
+    if (!infoNameEl || !infoBadgesEl || !infoDescEl) return;
+    const badges = [];
+    if (state.mode === 'paint') {
+      const el = ELEMENTS[state.selectedEl];
+      infoNameEl.textContent = el.name;
+      if (isFinite(el.mp)) badges.push({ t: `Melts ${el.mp}°C`, c: 'hot' });
+      if (isFinite(el.bp)) badges.push({ t: `Boils ${el.bp}°C`, c: 'hot' });
+      if (isFinite(el.fp)) badges.push({ t: `Freezes ${el.fp}°C`, c: 'cold' });
+      if (el.elec > 0.2) badges.push({ t: 'Conducts', c: 'elec' });
+      if (el.isAcid) badges.push({ t: 'Acid', c: 'acid' });
+      if (el.isBase) badges.push({ t: 'Base', c: 'acid' });
+      if (el.flammable > 0.25) badges.push({ t: 'Flammable', c: 'hot' });
+      if (el.isExplosive) badges.push({ t: 'Explosive', c: 'hot' });
+      if (el.radioactive > 0) badges.push({ t: 'Radioactive', c: 'acid' });
+      if (el.id === EL.SWITCH) badges.push({ t: 'Tap to Toggle', c: 'elec' });
+      infoDescEl.textContent = el.desc || '';
+    } else {
+      const toolKeyMap = { heat: 'HEAT', cool: 'FREEZE', spark: 'SPARK', blast: 'BLAST', mix: 'STIR', erase: 'ERASER', lightning: 'LIGHTNING' };
+      const tool = TOOLS.find(t => t.key === toolKeyMap[state.mode]);
+      const names = { heat: 'Heat Up', mix: 'Move / Mix', cool: 'Cool Down', erase: 'Eraser', spark: 'Spark', blast: 'Blast', lightning: 'Lightning' };
+      infoNameEl.textContent = names[state.mode] || (tool ? tool.name : state.mode);
+      if (state.mode === 'heat') badges.push({ t: '+40°C/frame', c: 'hot' });
+      else if (state.mode === 'cool') badges.push({ t: '-40°C/frame', c: 'cold' });
+      else if (state.mode === 'mix') badges.push({ t: 'Swirl & Alloy', c: 'elec' });
+      else if (state.mode === 'lightning') badges.push({ t: 'High Voltage', c: 'elec' });
+      infoDescEl.textContent = tool ? tool.desc : '';
+    }
+    infoBadgesEl.innerHTML = badges.map(b => `<span class="info-badge ${b.c}">${b.t}</span>`).join('');
+  }
 
   function updateActiveBadge() {
     if (state.mode === 'paint') {
@@ -266,11 +556,12 @@
       activeSwatch.style.background = `rgb(${el.color[0]},${el.color[1]},${el.color[2]})`;
       activeLabel.textContent = el.name;
     } else {
-      const names = { heat: 'Heat Up', mix: 'Move / Mix', cool: 'Cool Down', erase: 'Eraser', spark: 'Spark', blast: 'Blast' };
-      const cols = { heat: '#e87a32', mix: '#d8a64c', cool: '#bfc6d6', erase: '#7a7066', spark: '#f2ce52', blast: '#dc4e34' };
+      const names = { heat: 'Heat Up', mix: 'Move / Mix', cool: 'Cool Down', erase: 'Eraser', spark: 'Spark', blast: 'Blast', lightning: 'Lightning' };
+      const cols = { heat: '#e87a32', mix: '#d8a64c', cool: '#bfc6d6', erase: '#7a7066', spark: '#f2ce52', blast: '#dc4e34', lightning: '#f4d268' };
       activeSwatch.style.background = cols[state.mode] || '#e8963a';
       activeLabel.textContent = names[state.mode] || state.mode;
     }
+    updateInfoStrip();
   }
 
   function setMode(m) {
@@ -283,13 +574,26 @@
     b.addEventListener('click', () => setMode(b.dataset.mode));
   });
 
-  const sizeButtons = document.querySelectorAll('.size-btn');
-  sizeButtons.forEach(b => {
-    b.addEventListener('click', () => {
-      state.brushSize = parseInt(b.dataset.size, 10);
-      sizeButtons.forEach(x => x.classList.toggle('active', x === b));
-    });
-  });
+  const sizeSlider = document.getElementById('size-slider');
+  const sizeValEl = document.getElementById('size-val');
+  const sizeDotEl = document.getElementById('size-dot');
+
+  function setBrushSize(sz) {
+    const clamped = Math.max(1, Math.min(30, parseInt(sz, 10) || 6));
+    state.brushSize = clamped;
+    if (sizeSlider) sizeSlider.value = String(clamped);
+    if (sizeValEl) sizeValEl.textContent = String(clamped);
+    if (sizeDotEl) {
+      const dotPx = Math.round(3 + ((clamped - 1) / 29) * 11);
+      sizeDotEl.style.width = dotPx + 'px';
+      sizeDotEl.style.height = dotPx + 'px';
+    }
+  }
+
+  if (sizeSlider) {
+    sizeSlider.addEventListener('input', () => setBrushSize(sizeSlider.value));
+    setBrushSize(state.brushSize);
+  }
 
   // ==================== CATEGORY TABS, SEARCH & ELEMENT PALETTE ====================
   const catTabsEl = document.getElementById('cat-tabs');
@@ -325,7 +629,7 @@
 
     if (!q && state.activeCat === 'tools') {
       TOOLS.forEach(t => {
-        const modeMap = { HEAT: 'heat', FREEZE: 'cool', SPARK: 'spark', BLAST: 'blast', STIR: 'mix', ERASER: 'erase' };
+        const modeMap = { HEAT: 'heat', FREEZE: 'cool', SPARK: 'spark', BLAST: 'blast', STIR: 'mix', ERASER: 'erase', LIGHTNING: 'lightning' };
         const m = modeMap[t.key] || 'paint';
         const btn = document.createElement('button');
         btn.className = 'el-pill' + (state.mode === m ? ' selected' : '');
@@ -370,7 +674,8 @@
   // ==================== 60FPS ANIMATION LOOP ====================
   function tick() {
     // Continuous hold-to-apply for Heat / Cool / Paint / Erase while finger stays held down
-    if (state.pointerDown && state.curGX >= 0 && state.mode !== 'blast' && state.mode !== 'mix') {
+    if (state.pointerDown && state.curGX >= 0 && state.mode !== 'blast' && state.mode !== 'mix' && state.mode !== 'lightning') {
+      engine.beginBrushFrame();
       applyAt(state.curGX, state.curGY, 0, 0);
     }
     if (!engine.paused) {
