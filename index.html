@@ -1983,8 +1983,13 @@ class SandboxEngine {
 
         // Empty air slowly relaxes toward room temp (20°C)
         if (id === 0) {
-          const t = this.temp[i];
-          if (t > 20.5 || t < 19.5) this.temp[i] = t + (20 - t) * 0.006;
+          // Air-to-air thermal diffusion so enclosed ovens/freezers fill with hot/cold air
+          let t = this.temp[i];
+          if (x < W - 1 && this.mat[i + 1] === 0) { const d = (this.temp[i + 1] - t) * 0.22; t += d; this.temp[i + 1] -= d; }
+          if (y < H - 1 && this.mat[i + W] === 0) { const d = (this.temp[i + W] - t) * 0.22; t += d; this.temp[i + W] -= d; }
+          // Very gentle ambient relaxation toward 20°C (enclosed chambers hold their temperature)
+          if (t > 20.5 || t < 19.5) t += (20 - t) * 0.0015;
+          this.temp[i] = t;
           continue;
         }
 
@@ -1995,10 +2000,11 @@ class SandboxEngine {
         let curT = this.temp[i];
         if (el.cond > 0.005) {
           const c = el.cond * 0.22;
-          if (x > 0)     { const j = i - 1; const mj = this.mat[j]; const cj = mj ? Math.min(c, ELEMENTS[mj].cond * 0.22) : c * 0.003; const d = (this.temp[j] - curT) * cj; curT += d; this.temp[j] -= d; }
-          if (x < W - 1) { const j = i + 1; const mj = this.mat[j]; const cj = mj ? Math.min(c, ELEMENTS[mj].cond * 0.22) : c * 0.003; const d = (this.temp[j] - curT) * cj; curT += d; this.temp[j] -= d; }
-          if (y > 0)     { const j = i - W; const mj = this.mat[j]; const cj = mj ? Math.min(c, ELEMENTS[mj].cond * 0.22) : c * 0.003; const d = (this.temp[j] - curT) * cj; curT += d; this.temp[j] -= d; }
-          if (y < H - 1) { const j = i + W; const mj = this.mat[j]; const cj = mj ? Math.min(c, ELEMENTS[mj].cond * 0.22) : c * 0.003; const d = (this.temp[j] - curT) * cj; curT += d; this.temp[j] -= d; }
+          const airK = this.phase[i] === 1 ? c * 0.003 : c * 0.3; // molten pools keep their slow cooling
+          if (x > 0)     { const j = i - 1; const mj = this.mat[j]; const cj = mj ? Math.min(c, ELEMENTS[mj].cond * 0.22) : airK; const d = (this.temp[j] - curT) * cj; curT += d; this.temp[j] -= d; }
+          if (x < W - 1) { const j = i + 1; const mj = this.mat[j]; const cj = mj ? Math.min(c, ELEMENTS[mj].cond * 0.22) : airK; const d = (this.temp[j] - curT) * cj; curT += d; this.temp[j] -= d; }
+          if (y > 0)     { const j = i - W; const mj = this.mat[j]; const cj = mj ? Math.min(c, ELEMENTS[mj].cond * 0.22) : airK; const d = (this.temp[j] - curT) * cj; curT += d; this.temp[j] -= d; }
+          if (y < H - 1) { const j = i + W; const mj = this.mat[j]; const cj = mj ? Math.min(c, ELEMENTS[mj].cond * 0.22) : airK; const d = (this.temp[j] - curT) * cj; curT += d; this.temp[j] -= d; }
           this.temp[i] = curT;
         }
 
