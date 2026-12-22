@@ -19,6 +19,11 @@ class SandboxEngine {
     this.cloneMat = new Uint16Array(this.n);
     this.brushMark = new Uint32Array(this.n);
     this.brushTick = 1;
+    this.dir = new Uint8Array(this.n);       // 0 = right, 1 = left (creatures) or flow dir (pipes)
+    this.pipeCargo = new Uint16Array(this.n);
+    this.pipePhase = new Uint8Array(this.n);
+    this.pipeTemp = new Float32Array(this.n);
+    this._creatures = [];
 
     this.frame = 0;
     this.stamp = 1;
@@ -43,6 +48,10 @@ class SandboxEngine {
     this.cloneMat.fill(0);
     this.updated.fill(0);
     this.brushMark.fill(0);
+    this.dir.fill(0);
+    this.pipeCargo.fill(0);
+    this.pipePhase.fill(0);
+    this.pipeTemp.fill(20);
     this.fx.length = 0;
   }
 
@@ -100,6 +109,10 @@ class SandboxEngine {
     this.colorVar[i] = (Math.random() * 256) | 0;
     this.charge[i] = 0;
     this.cloneMat[i] = 0;
+    this.dir[i] = (Math.random() < 0.5) ? 0 : 1;
+    this.pipeCargo[i] = 0;
+    this.pipePhase[i] = 0;
+    this.pipeTemp[i] = 20;
     if (id === EL.FIRE) this.life[i] = 28 + ((Math.random() * 36) | 0);
     else if (id === EL.PLASMA) this.life[i] = 24 + ((Math.random() * 28) | 0);
     else if (id === EL.SMOKE) this.life[i] = 110 + ((Math.random() * 140) | 0);
@@ -117,6 +130,7 @@ class SandboxEngine {
     t = this.colorVar[i]; this.colorVar[i] = this.colorVar[j]; this.colorVar[j] = t;
     t = this.charge[i];   this.charge[i] = this.charge[j];     this.charge[j] = t;
     t = this.cloneMat[i]; this.cloneMat[i] = this.cloneMat[j]; this.cloneMat[j] = t;
+    t = this.dir[i];      this.dir[i] = this.dir[j];           this.dir[j] = t;
     this.updated[i] = this.stamp;
     this.updated[j] = this.stamp;
   }
@@ -240,12 +254,58 @@ class SandboxEngine {
   }
 
   // ==================== FINGER-DRAG BRUSH TOOLS ====================
+  hasNearbyMat(cx, cy, matId, dist) {
+    const x0 = Math.max(0, cx - dist), x1 = Math.min(this.w - 1, cx + dist);
+    const y0 = Math.max(0, cy - dist), y1 = Math.min(this.h - 1, cy + dist);
+    const d2 = dist * dist;
+    for (let y = y0; y <= y1; y++) {
+      const row = y * this.w;
+      const dy = y - cy;
+      for (let x = x0; x <= x1; x++) {
+        const dx = x - cx;
+        if (dx * dx + dy * dy <= d2 && this.mat[row + x] === matId) return true;
+      }
+    }
+    return false;
+  }
+
   paintBrush(cx, cy, radius, matId) {
     const r = Math.max(0, radius | 0);
     const r2 = r * r;
     const isErase = matId === 0;
     const el = ELEMENTS[matId];
     const isSolidish = el && (el.state === STATE_SOLID || el.state === STATE_MACHINE);
+    const isAquatic = matId === EL.FISH || matId === EL.SHRIMP || matId === EL.SHARK ||
+                      matId === EL.ALGAE || matId === EL.KELP || matId === EL.PLANKTON || matId === EL.CORAL;
+
+    // Limit Shark spawn density to 1 per >=14px so dragging never stacks 50 sharks
+    if (matId === EL.SHARK) {
+      if (cx >= 0 && cx < this.w && cy >= 0 && cy < this.h) {
+        const cur = this.mat[cy * this.w + cx];
+        if ((cur === 0 || cur === EL.WATER || cur === EL.SALT_WATER) && !this.hasNearbyMat(cx, cy, EL.SHARK, 14)) {
+          this.setCell(cx, cy, EL.SHARK);
+        }
+      }
+      return;
+    }
+
+    // Space Fish & Shrimp spawns cleanly (~6px apart) so each multi-pixel creature is clearly visible
+    if (matId === EL.FISH || matId === EL.SHRIMP) {
+      const spacing = matId === EL.FISH ? 7 : 6;
+      const tries = Math.max(1, Math.min(5, (r >> 1) + 1));
+      for (let t = 0; t < tries; t++) {
+        const ox = t === 0 ? 0 : (((Math.random() * (r * 2 + 1)) | 0) - r);
+        const oy = t === 0 ? 0 : (((Math.random() * (r * 2 + 1)) | 0) - r);
+        if (r > 0 && ox * ox + oy * oy > r2 + 0.5) continue;
+        const x = cx + ox, y = cy + oy;
+        if (x < 0 || x >= this.w || y < 0 || y >= this.h) continue;
+        const cur = this.mat[y * this.w + x];
+        if ((cur === 0 || cur === EL.WATER || cur === EL.SALT_WATER) && !this.hasNearbyMat(x, y, matId, spacing)) {
+          this.setCell(x, y, matId);
+        }
+      }
+      return;
+    }
 
     for (let dy = -r; dy <= r; dy++) {
       for (let dx = -r; dx <= r; dx++) {
@@ -260,11 +320,15 @@ class SandboxEngine {
           this.life[i] = 0;
           this.charge[i] = 0;
           this.cloneMat[i] = 0;
+          this.dir[i] = 0;
+          this.pipeCargo[i] = 0;
+          this.pipePhase[i] = 0;
+          this.pipeTemp[i] = 20;
         } else {
-          // Don't overwrite solid/machine walls with loose powders/liquids unless empty
           const cur = this.mat[i];
-          if (cur === 0 || isSolidish || cur === EL.FIRE || cur === EL.SMOKE || cur === EL.STEAM) {
-            // Slight organic scatter for gases/powders when radius > 2
+          const canPlace = cur === 0 || isSolidish || cur === EL.FIRE || cur === EL.SMOKE || cur === EL.STEAM ||
+                           (isAquatic && (cur === EL.WATER || cur === EL.SALT_WATER));
+          if (canPlace) {
             if (!isSolidish && r > 2 && el.state !== STATE_LIQUID && Math.random() < 0.25) continue;
             this.setCell(x, y, matId);
           }
@@ -814,8 +878,11 @@ class SandboxEngine {
 
         // ---- 7. NEIGHBOR CHEMICAL & METALLURGICAL REACTIONS ----
         // ---- AQUARIUM ECOSYSTEM ----
-        if (id === EL.ALGAE || id === EL.KELP || id === EL.PLANKTON || id === EL.FISH || id === EL.SHRIMP || id === EL.CORAL) {
+        if (id === EL.ALGAE || id === EL.KELP || id === EL.PLANKTON || id === EL.FISH || id === EL.SHRIMP || id === EL.SHARK || id === EL.CORAL) {
           if (this.stepAquarium(x, y, i, id)) continue;
+        }
+        if (id === EL.FOAM || id === EL.GLUE || id === EL.POPCORN || id === EL.FIREFLY) {
+          if (this.stepExperiment(x, y, i, id)) continue;
         }
         if (this.stepReactions(x, y, i, id, el, ph)) continue;
 
@@ -855,39 +922,54 @@ class SandboxEngine {
       y < H - 1 ? i + W : -1
     ];
 
+    // Helper for wire-powered active machines (OFF by default, ON while receiving charge)
+    const tickPower = () => {
+      if (this.charge[i] > 0) this.life[i] = 14;
+      else if (this.life[i] > 0) this.life[i]--;
+      return this.life[i] > 0;
+    };
+
     if (id === EL.HEATER) {
-      this.temp[i] = 2000;
-      for (let k = 0; k < 4; k++) {
-        const j = nbs[k];
-        if (j >= 0 && this.mat[j] !== EL.INSULATOR && this.mat[j] !== EL.WALL) {
-          this.temp[j] = Math.min(2000, this.temp[j] + 75);
+      if (tickPower()) {
+        this.temp[i] = 2000;
+        for (let k = 0; k < 4; k++) {
+          const j = nbs[k];
+          if (j >= 0 && this.mat[j] !== EL.INSULATOR && this.mat[j] !== EL.WALL) {
+            this.temp[j] = Math.min(2000, this.temp[j] + 75);
+          }
         }
       }
     } else if (id === EL.ARC_FURNACE) {
-      this.temp[i] = 3800;
-      for (let k = 0; k < 4; k++) {
-        const j = nbs[k];
-        if (j >= 0 && this.mat[j] !== EL.INSULATOR && this.mat[j] !== EL.WALL) {
-          this.temp[j] = Math.min(3800, this.temp[j] + 180);
+      if (tickPower()) {
+        this.temp[i] = 3800;
+        for (let k = 0; k < 4; k++) {
+          const j = nbs[k];
+          if (j >= 0 && this.mat[j] !== EL.INSULATOR && this.mat[j] !== EL.WALL) {
+            this.temp[j] = Math.min(3800, this.temp[j] + 180);
+          }
+        }
+        if (y > 0 && this.mat[i - W] === 0 && Math.random() < 0.08) {
+          this.setCell(x, y - 1, EL.PLASMA, 0, 3600);
         }
       }
-      if (y > 0 && this.mat[i - W] === 0 && Math.random() < 0.08) {
-        this.setCell(x, y - 1, EL.PLASMA, 0, 3600);
-      }
     } else if (id === EL.COOLER) {
-      this.temp[i] = -196;
-      for (let k = 0; k < 4; k++) {
-        const j = nbs[k];
-        if (j >= 0 && this.mat[j] !== EL.INSULATOR) {
-          this.temp[j] = Math.max(-196, this.temp[j] - 90);
+      if (tickPower()) {
+        this.temp[i] = -196;
+        for (let k = 0; k < 4; k++) {
+          const j = nbs[k];
+          if (j >= 0 && this.mat[j] !== EL.INSULATOR) {
+            this.temp[j] = Math.max(-196, this.temp[j] - 90);
+          }
         }
       }
     } else if (id === EL.CRYO_WALL) {
-      this.temp[i] = -255;
-      for (let k = 0; k < 4; k++) {
-        const j = nbs[k];
-        if (j >= 0 && this.mat[j] !== EL.INSULATOR) {
-          this.temp[j] = Math.max(-255, this.temp[j] - 130);
+      if (tickPower()) {
+        this.temp[i] = -255;
+        for (let k = 0; k < 4; k++) {
+          const j = nbs[k];
+          if (j >= 0 && this.mat[j] !== EL.INSULATOR) {
+            this.temp[j] = Math.max(-255, this.temp[j] - 130);
+          }
         }
       }
     } else if (id === EL.BATTERY) {
@@ -898,20 +980,228 @@ class SandboxEngine {
         }
       }
     } else if (id === EL.BURNER) {
-      if (y > 0 && this.mat[i - W] === 0 && Math.random() < 0.45) {
-        this.setCell(x, y - 1, EL.FIRE, 0, 920);
+      if (tickPower()) {
+        this.temp[i] = Math.max(this.temp[i], 900);
+        if (y > 0 && this.mat[i - W] === 0 && Math.random() < 0.45) {
+          this.setCell(x, y - 1, EL.FIRE, 0, 920);
+        }
       }
     } else if (id === EL.FAN) {
-      // Blow movable cells to the right up to 16 pixels
-      for (let d = 1; d <= 16; d++) {
-        const tx = x + d;
-        if (tx >= W - 1) break;
-        const ti = y * W + tx;
-        const tid = this.mat[ti];
-        if (tid === 0) continue;
-        if (!this.isMovable(ti)) break;
-        if (this.mat[ti + 1] === 0 && Math.random() < 0.65) {
-          this.swap(ti, ti + 1);
+      if (tickPower()) {
+        for (let d = 1; d <= 16; d++) {
+          const tx = x + d;
+          if (tx >= W - 1) break;
+          const ti = y * W + tx;
+          const tid = this.mat[ti];
+          if (tid === 0) continue;
+          if (!this.isMovable(ti)) break;
+          if (this.mat[ti + 1] === 0 && Math.random() < 0.65) {
+            this.swap(ti, ti + 1);
+          }
+        }
+      }
+    } else if (id === EL.PUMP) {
+      if (tickPower()) {
+        // Suck a nearby liquid/molten fluid from below or sides and pump it out above the pump stack!
+        const intakeCoords = [
+          [x, y + 1], [x - 1, y], [x + 1, y], [x - 1, y + 1], [x + 1, y + 1],
+        ];
+        let srcIdx = -1;
+        for (let k = 0; k < intakeCoords.length; k++) {
+          const ix = intakeCoords[k][0], iy = intakeCoords[k][1];
+          if (ix < 0 || ix >= W || iy < 0 || iy >= H) continue;
+          const ji = iy * W + ix;
+          const jm = this.mat[ji];
+          if (jm !== 0 && (this.phase[ji] === 1 || ELEMENTS[jm].state === STATE_LIQUID)) {
+            srcIdx = ji;
+            break;
+          }
+        }
+        if (srcIdx >= 0) {
+          let oy = y - 1;
+          while (oy > 1 && this.mat[oy * W + x] === EL.PUMP && y - oy < 16) oy--;
+          if (oy > 0) {
+            const outIdx = oy * W + x;
+            if (this.mat[outIdx] === 0 || ELEMENTS[this.mat[outIdx]].state === STATE_GAS) {
+              this.swap(srcIdx, outIdx);
+              this.updated[outIdx] = this.stamp;
+            }
+          }
+        }
+      }
+    } else if (id === EL.LIQUID_FILTER) {
+      // Copper-bronze mesh: Liquids & molten fluids pass through; Powders, Solids & Gases are blocked!
+      const isLiq = (idx) => {
+        const m = this.mat[idx];
+        return m !== 0 && (this.phase[idx] === 1 || ELEMENTS[m].state === STATE_LIQUID);
+      };
+      // Top -> Bottom pass
+      if (y > 0 && isLiq(i - W)) {
+        let by = y + 1;
+        while (by < H - 1 && this.mat[by * W + x] === EL.LIQUID_FILTER && by - y < 10) by++;
+        if (by < H && this.mat[by * W + x] === 0) {
+          this.swap(i - W, by * W + x);
+          this.updated[by * W + x] = this.stamp;
+          return;
+        }
+      }
+      // Left -> Right pass
+      if (x > 0 && isLiq(i - 1)) {
+        let rx = x + 1;
+        while (rx < W - 1 && this.mat[y * W + rx] === EL.LIQUID_FILTER && rx - x < 10) rx++;
+        if (rx < W && this.mat[y * W + rx] === 0) {
+          this.swap(i - 1, y * W + rx);
+          this.updated[y * W + rx] = this.stamp;
+          return;
+        }
+      }
+      // Right -> Left pass
+      if (x < W - 1 && isLiq(i + 1)) {
+        let lx = x - 1;
+        while (lx > 0 && this.mat[y * W + lx] === EL.LIQUID_FILTER && x - lx < 10) lx--;
+        if (lx >= 0 && this.mat[y * W + lx] === 0) {
+          this.swap(i + 1, y * W + lx);
+          this.updated[y * W + lx] = this.stamp;
+          return;
+        }
+      }
+    } else if (id === EL.GAS_FILTER) {
+      // Dark-brass vent grate: Gases pass cleanly through; Liquids, Powders & Solids are blocked!
+      const isGas = (idx) => {
+        const m = this.mat[idx];
+        return m !== 0 && this.phase[idx] === 0 && ELEMENTS[m].state === STATE_GAS;
+      };
+      // Bottom -> Top pass
+      if (y < H - 1 && isGas(i + W)) {
+        let ty = y - 1;
+        while (ty > 0 && this.mat[ty * W + x] === EL.GAS_FILTER && y - ty < 10) ty--;
+        if (ty >= 0 && this.mat[ty * W + x] === 0) {
+          this.swap(i + W, ty * W + x);
+          this.updated[ty * W + x] = this.stamp;
+          return;
+        }
+      }
+      // Top -> Bottom pass
+      if (y > 0 && isGas(i - W)) {
+        let by = y + 1;
+        while (by < H - 1 && this.mat[by * W + x] === EL.GAS_FILTER && by - y < 10) by++;
+        if (by < H && this.mat[by * W + x] === 0) {
+          this.swap(i - W, by * W + x);
+          this.updated[by * W + x] = this.stamp;
+          return;
+        }
+      }
+      // Left -> Right pass
+      if (x > 0 && isGas(i - 1)) {
+        let rx = x + 1;
+        while (rx < W - 1 && this.mat[y * W + rx] === EL.GAS_FILTER && rx - x < 10) rx++;
+        if (rx < W && this.mat[y * W + rx] === 0) {
+          this.swap(i - 1, y * W + rx);
+          this.updated[y * W + rx] = this.stamp;
+          return;
+        }
+      }
+      // Right -> Left pass
+      if (x < W - 1 && isGas(i + 1)) {
+        let lx = x - 1;
+        while (lx > 0 && this.mat[y * W + lx] === EL.GAS_FILTER && x - lx < 10) lx--;
+        if (lx >= 0 && this.mat[y * W + lx] === 0) {
+          this.swap(i + 1, y * W + lx);
+          this.updated[y * W + lx] = this.stamp;
+          return;
+        }
+      }
+    } else if (id === EL.POWDER_SIEVE) {
+      // Steel-mesh grate: Powders sift downward cleanly; Liquids & Gases are held back!
+      if (y > 0) {
+        const up = i - W;
+        const um = this.mat[up];
+        if (um !== 0 && this.phase[up] === 0 && ELEMENTS[um].state === STATE_POWDER) {
+          let by = y + 1;
+          while (by < H - 1 && this.mat[by * W + x] === EL.POWDER_SIEVE && by - y < 10) by++;
+          if (by < H && this.mat[by * W + x] === 0) {
+            this.swap(up, by * W + x);
+            this.updated[by * W + x] = this.stamp;
+          }
+        }
+      }
+    } else if (id === EL.PIPE) {
+      // Hollow bronze-steel conduit: pulls liquids/gases/powders at intake, moves along pipe, ejects at open outlet!
+      // dir codes: 1 = moving right, 2 = moving left, 3 = moving down, 4 = moving up
+      const dirs = [
+        { j: y < H - 1 ? i + W : -1, code: 3, opp: 4 }, // down
+        { j: x < W - 1 ? i + 1 : -1, code: 1, opp: 2 }, // right
+        { j: x > 0 ? i - 1 : -1,     code: 2, opp: 1 }, // left
+        { j: y > 0 ? i - W : -1,     code: 4, opp: 3 }, // up
+      ];
+      if (this.pipeCargo[i] === 0) {
+        // Check if this pipe cell is at an intake (adjacent to a movable non-pipe particle)
+        // Prefer pulling from top, then sides, then bottom
+        const intakeOrder = [3, 1, 2, 0];
+        for (let k = 0; k < 4; k++) {
+          const d = dirs[intakeOrder[k]];
+          if (d.j >= 0 && this.mat[d.j] !== 0 && this.mat[d.j] !== EL.PIPE && this.isMovable(d.j)) {
+            this.pipeCargo[i] = this.mat[d.j];
+            this.pipePhase[i] = this.phase[d.j];
+            this.pipeTemp[i] = this.temp[d.j];
+            this.dir[i] = d.opp; // travel away from where it entered
+            this.mat[d.j] = 0;
+            this.phase[d.j] = 0;
+            this.temp[d.j] = 20;
+            this.life[d.j] = 0;
+            this.updated[d.j] = this.stamp;
+            break;
+          }
+        }
+      } else {
+        const curDir = this.dir[i];
+        // 1) Try moving cargo forward into an adjacent empty PIPE cell (not reversing curDir)
+        let moved = false;
+        // Prefer continuing in curDir first, then down, then sides, then up
+        const pipeCandidates = [];
+        for (let k = 0; k < 4; k++) {
+          const d = dirs[k];
+          if (d.j >= 0 && this.mat[d.j] === EL.PIPE && this.pipeCargo[d.j] === 0 && d.opp !== curDir) {
+            pipeCandidates.push(d);
+          }
+        }
+        if (pipeCandidates.length > 0) {
+          let chosen = pipeCandidates.find(d => d.code === curDir) || pipeCandidates[0];
+          const j = chosen.j;
+          this.pipeCargo[j] = this.pipeCargo[i];
+          this.pipePhase[j] = this.pipePhase[i];
+          this.pipeTemp[j] = this.pipeTemp[i];
+          this.dir[j] = chosen.code;
+          this.pipeCargo[i] = 0;
+          this.pipePhase[i] = 0;
+          this.dir[i] = 0;
+          this.updated[j] = this.stamp;
+          moved = true;
+        }
+        // 2) If at an outlet (adjacent to empty air outside the pipe, preferring forward/down), eject!
+        if (!moved) {
+          const ejectCandidates = [];
+          for (let k = 0; k < 4; k++) {
+            const d = dirs[k];
+            if (d.j >= 0 && this.mat[d.j] === 0 && d.opp !== curDir) {
+              ejectCandidates.push(d);
+            }
+          }
+          if (ejectCandidates.length === 0) {
+            for (let k = 0; k < 4; k++) {
+              const d = dirs[k];
+              if (d.j >= 0 && this.mat[d.j] === 0) ejectCandidates.push(d);
+            }
+          }
+          if (ejectCandidates.length > 0) {
+            const chosen = ejectCandidates.find(d => d.code === curDir) || ejectCandidates[0];
+            const j = chosen.j;
+            this.setCell(j % W, (j / W) | 0, this.pipeCargo[i], this.pipePhase[i], this.pipeTemp[i]);
+            this.pipeCargo[i] = 0;
+            this.pipePhase[i] = 0;
+            this.dir[i] = 0;
+            this.updated[j] = this.stamp;
+          }
         }
       }
     } else if (id === EL.CLONE) {
@@ -940,128 +1230,8 @@ class SandboxEngine {
           this.temp[j] = 20;
         }
       }
-    } else if (id === EL.MAGNET) {
-      // Strong magnetic field: pulls ferromagnetic powders & molten drops inward within 16px, defying gravity
-      const R = 16;
-      const s = this.stamp;
-      for (let dy = -R; dy <= R; dy++) {
-        const ty = y + dy;
-        if (ty < 1 || ty >= H - 1) continue;
-        for (let dx = -R; dx <= R; dx++) {
-          if ((dx === 0 && dy === 0) || dx * dx + dy * dy > R * R) continue;
-          const tx = x + dx;
-          if (tx < 1 || tx >= W - 1) continue;
-          const ti = ty * W + tx;
-          const tid = this.mat[ti];
-          if (tid === 0) continue;
-          const isFerro = tid === EL.IRON || tid === EL.IRON_FILINGS || tid === EL.STEEL ||
-                          tid === EL.NICKEL || tid === EL.COBALT || tid === EL.AURIC_IRON ||
-                          tid === EL.STAINLESS_STEEL || tid === EL.DAMASCUS_STEEL || tid === EL.RUST;
-          if (!isFerro || !this.isMovable(ti)) continue;
-          // Hold particles already touching magnet, or pull closer!
-          if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) {
-            this.updated[ti] = s;
-            continue;
-          }
-          if (Math.random() > 0.45) { this.updated[ti] = s; continue; }
-          const nx = tx - Math.sign(dx);
-          const ny = ty - Math.sign(dy);
-          const ni = ny * W + nx;
-          const nid = this.mat[ni];
-          if (nid === 0 || (ELEMENTS[nid].state === STATE_GAS)) {
-            this.swap(ti, ni);
-            this.updated[ni] = s;
-          } else {
-            this.updated[ti] = s;
-          }
-        }
-      }
-    } else if (id === EL.LASER) {
-      // Emit a warm-red thermal beam to the right up to 64px
-      for (let d = 1; d <= 64; d++) {
-        const tx = x + d;
-        if (tx >= W - 1) break;
-        const ti = y * W + tx;
-        const tid = this.mat[ti];
-        if (tid === 0 || tid === EL.GLASS) {
-          if (this.fx.length < 380 && (d & 1) === (this.frame & 1)) {
-            this.fx.push({ x: tx, y, vy: 0, life: 2, kind: 4 });
-          }
-          if (tid === EL.GLASS) this.temp[ti] = Math.min(2200, this.temp[ti] + 18);
-          continue;
-        }
-        // Hit a target pixel!
-        if (this.fx.length < 380) this.fx.push({ x: tx, y, vy: 0, life: 3, kind: 1 });
-        if (tid === EL.WALL || tid === EL.INSULATOR || tid === EL.CRUCIBLE || tid === EL.LASER) break;
-        const tel = ELEMENTS[tid];
-        this.temp[ti] = Math.min(3600, this.temp[ti] + 220);
-        if (tel.isExplosive) {
-          this.explode(tx, y, 8, 1600);
-        } else if (tel.flammable > 0.3) {
-          this.temp[ti] = Math.max(this.temp[ti], tel.burnTemp + 200);
-          if (Math.random() < 0.25) this.setCell(tx, y, EL.FIRE, 0, 1100);
-        } else if (this.phase[ti] === 0 && this.temp[ti] >= tel.mp) {
-          if (tel.meltTo) {
-            const target = EL[tel.meltTo];
-            this.mat[ti] = target;
-            this.phase[ti] = (target === EL.GLASS) ? 1 : 0;
-          } else if (tel.state === STATE_SOLID || tel.state === STATE_POWDER) {
-            this.phase[ti] = 1;
-          }
-        }
-        break;
-      }
-    } else if (id === EL.GRAVITY_WELL) {
-      // Gentle vortex pulling movable particles inward within 14px radius
-      const R = 14;
-      for (let tries = 0; tries < 16; tries++) {
-        const dx = ((Math.random() * (R * 2 + 1)) | 0) - R;
-        const dy = ((Math.random() * (R * 2 + 1)) | 0) - R;
-        const d2 = dx * dx + dy * dy;
-        if (d2 < 4 || d2 > R * R) continue;
-        const tx = x + dx, ty = y + dy;
-        if (tx < 1 || tx >= W - 1 || ty < 1 || ty >= H - 1) continue;
-        const ti = ty * W + tx;
-        if (this.mat[ti] === 0 || !this.isMovable(ti)) continue;
-        // Pull inward + slight swirl
-        const pullX = -Math.sign(dx) + (Math.random() < 0.35 ? -Math.sign(dy) : 0);
-        const pullY = -Math.sign(dy) + (Math.random() < 0.35 ? Math.sign(dx) : 0);
-        const nx = Math.max(1, Math.min(W - 2, tx + Math.max(-1, Math.min(1, pullX))));
-        const ny = Math.max(1, Math.min(H - 2, ty + Math.max(-1, Math.min(1, pullY))));
-        const ni = ny * W + nx;
-        if (this.mat[ni] === 0) {
-          this.swap(ti, ni);
-        }
-      }
-    } else if (id === EL.SWITCH) {
-      // life[i] === 1 means ON (conducts electricity); 0 means OFF (blocks)
-      if (this.life[i] === 0) this.charge[i] = 0;
-    } else if (id === EL.LAMP) {
-      if (this.charge[i] > 0) this.life[i] = 12;
-      else if (this.life[i] > 0) this.life[i]--;
-    } else if (id === EL.GATE) {
-      if (this.charge[i] > 0) this.life[i] = 12;
-      else if (this.life[i] > 0) this.life[i]--;
-      // When powered OPEN (life > 0), let movable powders/liquids/molten drops above pass straight through!
-      if (this.life[i] > 0 && y > 0 && y < H - 1) {
-        const above = i - W;
-        if (this.mat[above] !== 0 && this.isMovable(above)) {
-          // Find first non-GATE cell below (up to 12px thick hatch)
-          let by = y + 1;
-          while (by < H - 1 && this.mat[by * W + x] === EL.GATE && this.life[by * W + x] > 0 && by - y < 12) {
-            by++;
-          }
-          const below = by * W + x;
-          if (by < H && this.mat[below] === 0) {
-            this.swap(above, below);
-            this.updated[below] = this.stamp;
-          }
-        }
-      }
-    } else if (id === EL.ELECTROMAGNET) {
-      if (this.charge[i] > 0) this.life[i] = 12;
-      else if (this.life[i] > 0) this.life[i]--;
-      if (this.life[i] > 0) {
+    } else if (id === EL.MAGNET || id === EL.ELECTROMAGNET) {
+      if (tickPower()) {
         const R = 16;
         const s = this.stamp;
         for (let dy = -R; dy <= R; dy++) {
@@ -1076,15 +1246,20 @@ class SandboxEngine {
             if (tid === 0) continue;
             const isFerro = tid === EL.IRON || tid === EL.IRON_FILINGS || tid === EL.STEEL ||
                             tid === EL.NICKEL || tid === EL.COBALT || tid === EL.AURIC_IRON ||
-                            tid === EL.STAINLESS_STEEL || tid === EL.DAMASCUS_STEEL || tid === EL.RUST;
+                            tid === EL.STAINLESS_STEEL || tid === EL.DAMASCUS_STEEL || tid === EL.RUST ||
+                            tid === EL.FERROFLUID;
             if (!isFerro || !this.isMovable(ti)) continue;
-            if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) { this.updated[ti] = s; continue; }
-            if (Math.random() > 0.45) { this.updated[ti] = s; continue; }
+            if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) {
+              this.updated[ti] = s;
+              continue;
+            }
+            const pullChance = tid === EL.FERROFLUID ? 0.72 : 0.48;
+            if (Math.random() > pullChance) { this.updated[ti] = s; continue; }
             const nx = tx - Math.sign(dx);
             const ny = ty - Math.sign(dy);
             const ni = ny * W + nx;
             const nid = this.mat[ni];
-            if (nid === 0 || ELEMENTS[nid].state === STATE_GAS) {
+            if (nid === 0 || ELEMENTS[nid].state === STATE_GAS || (tid === EL.FERROFLUID && (nid === EL.WATER || nid === EL.OIL))) {
               this.swap(ti, ni);
               this.updated[ni] = s;
             } else {
@@ -1093,10 +1268,91 @@ class SandboxEngine {
           }
         }
       }
+    } else if (id === EL.LASER) {
+      if (tickPower()) {
+        for (let d = 1; d <= 68; d++) {
+          const tx = x + d;
+          if (tx >= W - 1) break;
+          const ti = y * W + tx;
+          const tid = this.mat[ti];
+          if (tid === 0 || tid === EL.GLASS) {
+            if (this.fx.length < 380 && (d & 1) === (this.frame & 1)) {
+              this.fx.push({ x: tx, y, vy: 0, life: 2, kind: 4 });
+            }
+            if (tid === EL.GLASS) this.temp[ti] = Math.min(2200, this.temp[ti] + 18);
+            continue;
+          }
+          if (this.fx.length < 380) this.fx.push({ x: tx, y, vy: 0, life: 3, kind: 1 });
+          if (tid === EL.WALL || tid === EL.INSULATOR || tid === EL.CRUCIBLE || tid === EL.LASER) break;
+          const tel = ELEMENTS[tid];
+          this.temp[ti] = Math.min(3600, this.temp[ti] + 220);
+          if (tel.isExplosive) {
+            this.explode(tx, y, 8, 1600);
+          } else if (tel.flammable > 0.3) {
+            this.temp[ti] = Math.max(this.temp[ti], tel.burnTemp + 200);
+            if (Math.random() < 0.25) this.setCell(tx, y, EL.FIRE, 0, 1100);
+          } else if (this.phase[ti] === 0 && this.temp[ti] >= tel.mp) {
+            if (tel.meltTo) {
+              const target = EL[tel.meltTo];
+              this.mat[ti] = target;
+              this.phase[ti] = (target === EL.GLASS) ? 1 : 0;
+            } else if (tel.state === STATE_SOLID || tel.state === STATE_POWDER) {
+              this.phase[ti] = 1;
+            }
+          }
+          break;
+        }
+      }
+    } else if (id === EL.GRAVITY_WELL) {
+      if (tickPower()) {
+        const R = 16;
+        for (let tries = 0; tries < 20; tries++) {
+          const dx = ((Math.random() * (R * 2 + 1)) | 0) - R;
+          const dy = ((Math.random() * (R * 2 + 1)) | 0) - R;
+          const d2 = dx * dx + dy * dy;
+          if (d2 === 0 || d2 > R * R) continue;
+          const tx = x + dx, ty = y + dy;
+          if (tx < 1 || tx >= W - 1 || ty < 1 || ty >= H - 1) continue;
+          const ti = ty * W + tx;
+          if (this.mat[ti] === 0 || !this.isMovable(ti)) continue;
+          if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) {
+            // Absorb at core!
+            this.mat[ti] = 0;
+            this.phase[ti] = 0;
+            this.temp[ti] = 20;
+            continue;
+          }
+          const pullX = -Math.sign(dx) + (Math.random() < 0.35 ? -Math.sign(dy) : 0);
+          const pullY = -Math.sign(dy) + (Math.random() < 0.35 ? Math.sign(dx) : 0);
+          const nx = Math.max(1, Math.min(W - 2, tx + Math.max(-1, Math.min(1, pullX))));
+          const ny = Math.max(1, Math.min(H - 2, ty + Math.max(-1, Math.min(1, pullY))));
+          const ni = ny * W + nx;
+          if (this.mat[ni] === 0) {
+            this.swap(ti, ni);
+          }
+        }
+      }
+    } else if (id === EL.SWITCH) {
+      if (this.life[i] === 0) this.charge[i] = 0;
+    } else if (id === EL.LAMP) {
+      tickPower();
+    } else if (id === EL.GATE) {
+      if (tickPower() && y > 0 && y < H - 1) {
+        const above = i - W;
+        if (this.mat[above] !== 0 && this.isMovable(above)) {
+          let by = y + 1;
+          while (by < H - 1 && this.mat[by * W + x] === EL.GATE && this.life[by * W + x] > 0 && by - y < 12) {
+            by++;
+          }
+          const below = by * W + x;
+          if (by < H && this.mat[below] === 0) {
+            this.swap(above, below);
+            this.updated[below] = this.stamp;
+          }
+        }
+      }
     } else if (id === EL.IGNITER) {
-      if (this.charge[i] > 0) this.life[i] = 10;
-      else if (this.life[i] > 0) this.life[i]--;
-      if (this.life[i] > 0) {
+      if (tickPower()) {
         for (let k = 0; k < 4; k++) {
           const j = nbs[k];
           if (j < 0) continue;
@@ -1134,7 +1390,6 @@ class SandboxEngine {
       }
     } else if (id === EL.SPONGE) {
       if (this.temp[i] > 95 && this.cloneMat[i] > 0) {
-        // Release liquid as steam/droplet when heated
         const j = nbs[(Math.random() * 4) | 0];
         if (j >= 0 && this.mat[j] === 0) {
           this.setCell(j % W, (j / W) | 0, EL.STEAM, 0, 120);
@@ -1153,11 +1408,144 @@ class SandboxEngine {
     }
   }
 
+  // ==================== V2.2 EXPERIMENT ELEMENTS ====================
+  stepExperiment(x, y, i, id) {
+    const W = this.w, H = this.h;
+    const nbs = [
+      x > 0 ? i - 1 : -1,
+      x < W - 1 ? i + 1 : -1,
+      y > 0 ? i - W : -1,
+      y < H - 1 ? i + W : -1,
+    ];
+
+    if (id === EL.FOAM) {
+      // Rapidly expands when touching Water/Salt Water/Peroxide (capped by life < 9)
+      if (this.life[i] < 9) {
+        let triggered = false;
+        for (let k = 0; k < 4; k++) {
+          const j = nbs[k];
+          if (j >= 0 && (this.mat[j] === EL.WATER || this.mat[j] === EL.SALT_WATER || this.mat[j] === EL.PEROXIDE)) {
+            triggered = true;
+            break;
+          }
+        }
+        if (triggered && Math.random() < 0.22) {
+          const j = nbs[(Math.random() * 4) | 0];
+          if (j >= 0 && this.mat[j] === 0) {
+            this.setCell(j % W, (j / W) | 0, EL.FOAM, 0, this.temp[i]);
+            this.life[j] = this.life[i] + 1;
+            this.life[i]++;
+          }
+        }
+      }
+      // Buoyant on water!
+      if (y > 0 && (this.mat[i - W] === EL.WATER || this.mat[i - W] === EL.SALT_WATER)) {
+        this.swap(i, i - W);
+        return true;
+      }
+      return false;
+    }
+
+    if (id === EL.GLUE) {
+      if (this.temp[i] > 180) {
+        this.life[i] = 0; // Melts back to liquid glue!
+        return false;
+      }
+      if (this.life[i] >= 35) {
+        // Cured solid adhesive! Hold adjacent loose powders in place gently
+        return true;
+      }
+      let touchesSurface = false;
+      for (let k = 0; k < 4; k++) {
+        const j = nbs[k];
+        if (j >= 0 && this.mat[j] !== 0 && this.mat[j] !== EL.GLUE) {
+          const st = ELEMENTS[this.mat[j]].state;
+          if (st === STATE_SOLID || st === STATE_MACHINE || st === STATE_POWDER) {
+            touchesSurface = true;
+            break;
+          }
+        }
+      }
+      if (touchesSurface) this.life[i]++;
+      return false;
+    }
+
+    if (id === EL.POPCORN) {
+      // Unpopped golden kernel (life===0) pops violently above 165°C!
+      if (this.life[i] === 0 && this.temp[i] >= 165) {
+        this.life[i] = 1; // Popped fluffy white puff!
+        if (this.audio) this.audio.playFizz();
+        // Launch upward 3-6px into empty air
+        let ty = y;
+        const jump = 3 + ((Math.random() * 4) | 0);
+        const dx = ((Math.random() * 3) | 0) - 1;
+        let tx = x;
+        for (let step = 0; step < jump; step++) {
+          const nx = Math.max(1, Math.min(W - 2, tx + (step === 0 ? dx : 0)));
+          const ny = ty - 1;
+          if (ny > 1 && this.mat[ny * W + nx] === 0) {
+            tx = nx; ty = ny;
+          } else break;
+        }
+        if (tx !== x || ty !== y) {
+          const ni = ty * W + tx;
+          this.swap(i, ni);
+          this.updated[ni] = this.stamp;
+          // Spawn 1 extra fluffy popped puff at old spot if empty!
+          if (this.mat[i] === 0) {
+            this.setCell(x, y, EL.POPCORN, 0, Math.min(180, this.temp[ni]));
+            this.life[i] = 1;
+          }
+        }
+        return true;
+      }
+      return false;
+    }
+
+    if (id === EL.FIREFLY) {
+      if (this.temp[i] > 60 || this.temp[i] < -5) {
+        this.setCell(x, y, EL.ASH, 0, this.temp[i]);
+        return true;
+      }
+      for (let k = 0; k < 4; k++) {
+        const j = nbs[k];
+        if (j >= 0 && (this.mat[j] === EL.WATER || this.mat[j] === EL.SALT_WATER || this.mat[j] === EL.FIRE || ELEMENTS[this.mat[j]].isAcid)) {
+          this.life[i]++;
+          if (this.life[i] > 18) { this.mat[i] = 0; return true; }
+        }
+      }
+      // Flutter freely through Air!
+      if (Math.random() < 0.65) {
+        const dx = ((Math.random() * 3) | 0) - 1;
+        const dy = ((Math.random() * 3) | 0) - 1;
+        const nx = x + dx, ny = y + dy;
+        if (nx > 1 && nx < W - 2 && ny > 1 && ny < H - 2 && this.mat[ny * W + nx] === 0) {
+          this.swap(i, ny * W + nx);
+          this.updated[ny * W + nx] = this.stamp;
+        }
+      }
+      return true;
+    }
+    return false;
+  }
+
+  // ==================== AQUARIUM ECOSYSTEM (WATER-CONSERVING + MULTI-PIXEL CREATURES) ====================
+  localWaterType(x, y) {
+    const W = this.w, H = this.h;
+    const i = y * W + x;
+    if ((x > 0 && this.mat[i - 1] === EL.SALT_WATER) ||
+        (x < W - 1 && this.mat[i + 1] === EL.SALT_WATER) ||
+        (y > 0 && this.mat[i - W] === EL.SALT_WATER) ||
+        (y < H - 1 && this.mat[i + W] === EL.SALT_WATER)) {
+      return EL.SALT_WATER;
+    }
+    return EL.WATER;
+  }
 
   stepAquarium(x, y, i, id) {
     const W = this.w, H = this.h;
     const isWater = (m) => m === EL.WATER || m === EL.SALT_WATER;
-    const isPolluted = (m) => m !== 0 && (ELEMENTS[m].isAcid || m === EL.OIL || m === EL.CRUDE_OIL || m === EL.BLEACH || m === EL.PETROL);
+    const isPolluted = (m) => m !== 0 && (ELEMENTS[m].isAcid || m === EL.OIL || m === EL.CRUDE_OIL || m === EL.BLEACH || m === EL.PETROL || m === EL.LAVA || m === EL.MAGMA);
     const nbs = [
       x > 0 ? i - 1 : -1,
       x < W - 1 ? i + 1 : -1,
@@ -1167,25 +1555,40 @@ class SandboxEngine {
 
     if (id === EL.ALGAE) {
       if (this.temp[i] > 55 || this.temp[i] < -2) { this.mat[i] = EL.ASH; return true; }
-      if (Math.random() < 0.008) {
-        const j = nbs[(Math.random() * 4) | 0];
-        if (j >= 0 && isWater(this.mat[j])) {
-          this.setCell(j % W, (j / W) | 0, EL.ALGAE, 0, this.temp[j]);
+      // Modest capped underwater tuft growth (NO Water->Oxygen destruction!)
+      if (Math.random() < 0.0007) {
+        const below = y < H - 1 ? this.mat[i + W] : 0;
+        const onFloor = below === EL.SAND || below === EL.GRAVEL || below === EL.STONE || below === EL.GLASS || below === EL.CORAL || below === EL.ALGAE;
+        if (onFloor) {
+          let algaeNbs = 0;
+          for (let k = 0; k < 4; k++) if (nbs[k] >= 0 && this.mat[nbs[k]] === EL.ALGAE) algaeNbs++;
+          if (algaeNbs <= 1) {
+            const j = nbs[(Math.random() * 4) | 0];
+            if (j >= 0 && isWater(this.mat[j])) {
+              this.setCell(j % W, (j / W) | 0, EL.ALGAE, 0, this.temp[j]);
+            }
+          }
         }
-      } else if (Math.random() < 0.004 && y > 1 && isWater(this.mat[i - W])) {
-        this.setCell(x, y - 1, EL.OXYGEN, 0, 20);
       }
       return false;
     }
 
     if (id === EL.KELP) {
       if (this.temp[i] > 55) { this.mat[i] = EL.ASH; return true; }
-      if (Math.random() < 0.005 && y > 4) {
-        const up = i - W + ((Math.random() < 0.3) ? (Math.random() < 0.5 ? -1 : 1) : 0);
-        if (up >= 0 && up < this.n && isWater(this.mat[up])) {
-          const below = y < H - 1 ? this.mat[i + W] : 0;
-          if (below === EL.KELP || below === EL.SAND || below === EL.GRAVEL || below === EL.SOIL) {
-            this.setCell(up % W, (up / W) | 0, EL.KELP, 0, this.temp[up]);
+      // Capped height (~24px) and requires >=4px water above so it never drains the tank
+      if (Math.random() < 0.0012 && y > 6) {
+        let depth = 0;
+        for (let k = 1; k <= 25 && y + k < H; k++) {
+          if (this.mat[(y + k) * W + x] === EL.KELP) depth++;
+          else break;
+        }
+        if (depth < 24 && isWater(this.mat[(y - 4) * W + x])) {
+          const up = i - W + ((Math.random() < 0.3) ? (Math.random() < 0.5 ? -1 : 1) : 0);
+          if (up >= 0 && up < this.n && isWater(this.mat[up])) {
+            const below = y < H - 1 ? this.mat[i + W] : 0;
+            if (below === EL.KELP || below === EL.SAND || below === EL.GRAVEL || below === EL.SOIL) {
+              this.setCell(up % W, (up / W) | 0, EL.KELP, 0, this.temp[up]);
+            }
           }
         }
       }
@@ -1193,11 +1596,18 @@ class SandboxEngine {
     }
 
     if (id === EL.CORAL) {
-      if (Math.random() < 0.003 && y > 4) {
-        const dx = ((Math.random() * 3) | 0) - 1;
-        const nx = x + dx, ny = y - 1;
-        if (nx > 0 && nx < W - 1 && ny > 0 && this.mat[ny * W + nx] === EL.SALT_WATER) {
-          this.setCell(nx, ny, EL.CORAL, 0, this.temp[i]);
+      if (Math.random() < 0.0005 && y > 6) {
+        let depth = 0;
+        for (let k = 1; k <= 12 && y + k < H; k++) {
+          if (this.mat[(y + k) * W + x] === EL.CORAL) depth++;
+          else break;
+        }
+        if (depth < 11) {
+          const dx = ((Math.random() * 3) | 0) - 1;
+          const nx = x + dx, ny = y - 1;
+          if (nx > 0 && nx < W - 1 && ny > 0 && this.mat[ny * W + nx] === EL.SALT_WATER) {
+            this.setCell(nx, ny, EL.CORAL, 0, this.temp[i]);
+          }
         }
       }
       return true;
@@ -1215,7 +1625,8 @@ class SandboxEngine {
             return true;
           }
         }
-        if (Math.random() < 0.004) {
+        // Sparse capped reproduction so Plankton never consumes the tank's water
+        if (Math.random() < 0.0005 && !this.hasNearbyMat(x, y, EL.PLANKTON, 5)) {
           const j = nbs[(Math.random() * 4) | 0];
           if (j >= 0 && isWater(this.mat[j])) this.setCell(j % W, (j / W) | 0, EL.PLANKTON, 0, this.temp[j]);
         }
@@ -1246,9 +1657,11 @@ class SandboxEngine {
       }
       this.life[i] = 0;
       if (foodIdx >= 0) {
-        this.mat[foodIdx] = EL.WATER;
+        const fx = foodIdx % W, fy = (foodIdx / W) | 0;
+        this.mat[foodIdx] = this.localWaterType(fx, fy);
         this.temp[foodIdx] = this.temp[i];
-        if (Math.random() < 0.08) {
+        // Modest capped breeding
+        if (Math.random() < 0.03 && !this.hasNearbyMat(x, y, EL.FISH, 10)) {
           for (let k = 0; k < 4; k++) {
             const j = nbs[k];
             if (j >= 0 && isWater(this.mat[j])) {
@@ -1258,17 +1671,43 @@ class SandboxEngine {
           }
         }
       }
-      if (Math.random() < 0.55) {
-        let dirX = ((this.colorVar[i] & 1) === 0) ? 1 : -1;
-        if (Math.random() < 0.08) { this.colorVar[i] ^= 1; dirX = -dirX; }
-        const dy = Math.random() < 0.35 ? (Math.random() < 0.5 ? -1 : 1) : 0;
+      if (Math.random() < 0.52) {
+        let dirX = this.dir[i] === 0 ? 1 : -1;
+        let dy = Math.random() < 0.30 ? (Math.random() < 0.5 ? -1 : 1) : 0;
+
+        // Check for nearby Shark to flee!
+        let fleeX = 0, fleeY = 0;
+        const sR = 11;
+        for (let sy = Math.max(1, y - sR); sy <= Math.min(H - 2, y + sR); sy += 2) {
+          const row = sy * W;
+          for (let sx = Math.max(1, x - sR); sx <= Math.min(W - 2, x + sR); sx += 2) {
+            if (this.mat[row + sx] === EL.SHARK) {
+              fleeX = x >= sx ? 1 : -1;
+              fleeY = y >= sy ? 1 : -1;
+              break;
+            }
+          }
+          if (fleeX !== 0) break;
+        }
+        if (fleeX !== 0) {
+          dirX = fleeX;
+          dy = fleeY;
+          this.dir[i] = dirX < 0 ? 1 : 0;
+        } else if (Math.random() < 0.04) {
+          dirX = -dirX;
+          this.dir[i] = dirX < 0 ? 1 : 0;
+        }
+
         let nx = x + dirX, ny = y + dy;
-        if (nx <= 0 || nx >= W - 1 || ny <= 0 || ny >= H - 1 || !isWater(this.mat[ny * W + nx])) {
-          this.colorVar[i] ^= 1;
-          nx = x - dirX;
+        // Keep Fish 2px below water surface so sprite stays underwater
+        if (ny > 2 && !isWater(this.mat[(ny - 2) * W + nx]) && dy < 0) ny = y;
+        if (nx <= 1 || nx >= W - 2 || ny <= 1 || ny >= H - 2 || !isWater(this.mat[ny * W + nx])) {
+          dirX = -dirX;
+          this.dir[i] = dirX < 0 ? 1 : 0;
+          nx = x + dirX;
           ny = y;
         }
-        if (nx > 0 && nx < W - 1 && ny > 0 && ny < H - 1 && isWater(this.mat[ny * W + nx])) {
+        if (nx > 1 && nx < W - 2 && ny > 1 && ny < H - 2 && isWater(this.mat[ny * W + nx])) {
           const ni = ny * W + nx;
           this.swap(i, ni);
           this.updated[ni] = this.stamp;
@@ -1278,26 +1717,195 @@ class SandboxEngine {
     }
 
     if (id === EL.SHRIMP) {
-      if (this.temp[i] > 55 || this.temp[i] < 0) { this.setCell(x, y, EL.FLESH, 0, this.temp[i]); return true; }
+      if (this.temp[i] > 55 || this.temp[i] < 0) {
+        this.setCell(x, y, EL.FLESH, 0, this.temp[i]);
+        return true;
+      }
+      let inWater = false;
       for (let k = 0; k < 4; k++) {
         const j = nbs[k];
         if (j < 0) continue;
         const m = this.mat[j];
         if (isPolluted(m)) { this.setCell(x, y, EL.FLESH, 0, this.temp[i]); return true; }
-        if (m === EL.ALGAE || m === EL.FLESH) { this.mat[j] = EL.WATER; break; }
+        if (isWater(m)) inWater = true;
+        if (m === EL.ALGAE || m === EL.FLESH || m === EL.PLANKTON) {
+          this.mat[j] = this.localWaterType(j % W, (j / W) | 0);
+          break;
+        }
       }
-      if (y < H - 1 && isWater(this.mat[i + W])) {
+      if (!inWater) {
+        this.life[i]++;
+        if (this.life[i] > 180) { this.setCell(x, y, EL.FLESH, 0, this.temp[i]); return true; }
+        return false;
+      }
+      this.life[i] = 0;
+
+      // Persistent scuttling direction + slope-climbing + cute underwater darting hops!
+      let dirX = this.dir[i] === 0 ? 1 : -1;
+      if (Math.random() < 0.025) {
+        dirX = -dirX;
+        this.dir[i] = dirX < 0 ? 1 : 0;
+      }
+
+      // Cute underwater darting hop upward (~7%)
+      if (Math.random() < 0.07 && y > 3 && isWater(this.mat[i - W]) && isWater(this.mat[i - W * 2])) {
+        const nx = Math.max(1, Math.min(W - 2, x + dirX));
+        const hopIdx = (y - 1) * W + nx;
+        if (isWater(this.mat[hopIdx])) {
+          this.swap(i, hopIdx);
+          this.updated[hopIdx] = this.stamp;
+          return true;
+        }
+      }
+
+      // Gently settle toward seabed when high in water (45% chance so it can still swim forward mid-hop!)
+      if (y < H - 2 && isWater(this.mat[i + W]) && Math.random() < 0.45) {
+        const nx = Math.max(1, Math.min(W - 2, x + (Math.random() < 0.5 ? dirX : 0)));
+        const downIdx = (y + 1) * W + nx;
+        if (isWater(this.mat[downIdx])) {
+          this.swap(i, downIdx);
+          this.updated[downIdx] = this.stamp;
+          return true;
+        }
         this.swap(i, i + W);
         this.updated[i + W] = this.stamp;
         return true;
       }
-      if (Math.random() < 0.3) {
-        const dir = Math.random() < 0.5 ? -1 : 1;
-        const nx = x + dir;
-        if (nx > 0 && nx < W - 1 && isWater(this.mat[y * W + nx])) {
-          this.swap(i, y * W + nx);
-          this.updated[y * W + nx] = this.stamp;
-          return true;
+
+      // Scuttle actively along seabed & climb 1-2px sand/gravel/stone slopes smoothly!
+      if (Math.random() < 0.62) {
+        const nx = x + dirX;
+        if (nx > 1 && nx < W - 2) {
+          // Try same level, then 1px step up, then 2px step up, then 1px step down
+          const tries = [y, y - 1, y - 2, y + 1];
+          let moved = false;
+          for (let t = 0; t < tries.length; t++) {
+            const ny = tries[t];
+            if (ny <= 1 || ny >= H - 2) continue;
+            const ni = ny * W + nx;
+            if (isWater(this.mat[ni])) {
+              this.swap(i, ni);
+              this.updated[ni] = this.stamp;
+              moved = true;
+              break;
+            }
+          }
+          if (!moved) {
+            // Reached a wall/rock — turn around cleanly!
+            this.dir[i] ^= 1;
+          }
+        } else {
+          this.dir[i] ^= 1;
+        }
+      }
+      return true;
+    }
+
+    if (id === EL.SHARK) {
+      const dieShark = () => {
+        this.setCell(x, y, EL.FLESH, 0, this.temp[i]);
+        if (x > 1 && isWater(this.mat[i - 1])) this.setCell(x - 1, y, EL.BONE, 0, this.temp[i]);
+        if (x < W - 2 && isWater(this.mat[i + 1])) this.setCell(x + 1, y, EL.FLESH, 0, this.temp[i]);
+      };
+      if (this.temp[i] > 55 || this.temp[i] < 0) { dieShark(); return true; }
+      let inWater = false;
+      for (let k = 0; k < 4; k++) {
+        const j = nbs[k];
+        if (j < 0) continue;
+        const m = this.mat[j];
+        if (isPolluted(m)) { dieShark(); return true; }
+        if (isWater(m)) inWater = true;
+      }
+      if (!inWater) {
+        this.life[i]++;
+        if (this.life[i] > 160) { dieShark(); return true; }
+        return false;
+      }
+      this.life[i] = 0;
+
+      // Active Hunting AI: scan ~28px radius for nearest Fish or Shrimp!
+      let bestDist2 = 99999;
+      let preyX = -1, preyY = -1, preyIdx = -1;
+      const R = 28;
+      const x0 = Math.max(1, x - R), x1 = Math.min(W - 2, x + R);
+      const y0 = Math.max(1, y - R), y1 = Math.min(H - 2, y + R);
+      for (let sy = y0; sy <= y1; sy++) {
+        const row = sy * W;
+        const dy = sy - y;
+        for (let sx = x0; sx <= x1; sx++) {
+          const m = this.mat[row + sx];
+          if (m === EL.FISH || m === EL.SHRIMP) {
+            const dx = sx - x;
+            const d2 = dx * dx + dy * dy;
+            if (d2 < bestDist2) {
+              bestDist2 = d2;
+              preyX = sx;
+              preyY = sy;
+              preyIdx = row + sx;
+            }
+          }
+        }
+      }
+
+      // Chomp! Eat prey on contact (within 4px of shark's body/mouth)
+      if (preyIdx >= 0 && bestDist2 <= 16) {
+        const wt = this.localWaterType(preyX, preyY);
+        this.mat[preyIdx] = wt;
+        this.temp[preyIdx] = this.temp[i];
+        this.dir[preyIdx] = 0;
+        // Occasional Flesh scrap particle in nearby water
+        if (Math.random() < 0.22 && preyY < H - 2 && isWater(this.mat[preyIdx + W])) {
+          this.setCell(preyX, preyY + 1, EL.FLESH, 0, this.temp[i]);
+        }
+        if (this.audio) this.audio.playChomp();
+        return true;
+      }
+
+      // Swim at predator speed (~0.72/tick when hunting, ~0.48/tick when patrolling)
+      const moveChance = preyIdx >= 0 ? 0.74 : 0.48;
+      if (Math.random() < moveChance) {
+        let dirX = this.dir[i] === 0 ? 1 : -1;
+        let dirY = 0;
+        if (preyIdx >= 0) {
+          dirX = preyX > x ? 1 : (preyX < x ? -1 : dirX);
+          dirY = preyY > y ? 1 : (preyY < y ? -1 : 0);
+          this.dir[i] = dirX < 0 ? 1 : 0;
+        } else {
+          if (Math.random() < 0.025) {
+            dirX = -dirX;
+            this.dir[i] = dirX < 0 ? 1 : 0;
+          }
+          if (Math.random() < 0.16) dirY = Math.random() < 0.5 ? -1 : 1;
+        }
+
+        const canSwim = (nx, ny) => {
+          if (nx <= 2 || nx >= W - 3 || ny <= 2 || ny >= H - 3) return false;
+          const m = this.mat[ny * W + nx];
+          return isWater(m) || m === EL.PLANKTON || m === EL.ALGAE;
+        };
+
+        // Keep Shark ~3px below water surface so its dorsal fin stays submerged
+        if (dirY < 0 && y > 3 && !isWater(this.mat[(y - 3) * W + x])) dirY = 0;
+
+        let nx = x + dirX, ny = y + dirY;
+        if (!canSwim(nx, ny)) {
+          // Try horizontal only
+          if (canSwim(x + dirX, y)) { nx = x + dirX; ny = y; }
+          // Try vertical only (when chasing prey)
+          else if (dirY !== 0 && canSwim(x, y + dirY)) { nx = x; ny = y + dirY; }
+          else {
+            // Turn around smoothly!
+            dirX = -dirX;
+            this.dir[i] = dirX < 0 ? 1 : 0;
+            nx = x + dirX;
+            ny = y;
+          }
+        }
+
+        if (canSwim(nx, ny)) {
+          const ni = ny * W + nx;
+          this.swap(i, ni);
+          this.updated[ni] = this.stamp;
         }
       }
       return true;
@@ -1792,6 +2400,7 @@ class SandboxEngine {
             this.phase[di] = p;
             this.temp[di] = t;
             this.colorVar[di] = (Math.random() * 256) | 0;
+            this.dir[di] = (Math.random() < 0.5) ? 0 : 1;
           } else {
             this.temp[di] = t;
           }
@@ -1807,6 +2416,8 @@ class SandboxEngine {
     const p32 = this.pixels32;
     const mat = this.mat, phase = this.phase, temp = this.temp, cv = this.colorVar, ch = this.charge;
     const heatMode = this.heatView;
+    const creatures = this._creatures;
+    creatures.length = 0;
 
     for (let i = 0; i < N; i++) {
       const id = mat[i];
@@ -1890,18 +2501,57 @@ class SandboxEngine {
         b = b * (1 - glow * 0.5);
       }
 
-      // Interactive electronics visual states (ON/OFF Switch, glowing Lamp, open Gate, active Electromagnet/TempSensor)
+      // Track multi-pixel aquatic creatures for crisp pixel-art sprite pass
+      if (id === EL.FISH || id === EL.SHRIMP || id === EL.SHARK) {
+        creatures.push(i);
+        // Draw local water color beneath anchor so sprite sits cleanly in water
+        const wt = this.localWaterType(i % W, (i / W) | 0);
+        const wel = ELEMENTS[wt];
+        r = wel.color[0]; g = wel.color[1]; b = wel.color[2];
+      }
+
+      // Experiment element visuals: Popped Popcorn, pulsing Firefly, Pipe cargo tint
+      if (id === EL.POPCORN && this.life[i] === 1) {
+        r = 248; g = 242; b = 222;
+      } else if (id === EL.FIREFLY) {
+        const pulse = ((this.frame + (v & 31)) & 31) < 16 ? 1.0 : 0.55;
+        r = (252 * pulse) | 0; g = (218 * pulse) | 0; b = (84 * pulse) | 0;
+      } else if (id === EL.PIPE && this.pipeCargo[i] > 0 && ELEMENTS[this.pipeCargo[i]]) {
+        const cc = ELEMENTS[this.pipeCargo[i]].color;
+        r = ((r * 0.45) + (cc[0] * 0.55)) | 0;
+        g = ((g * 0.45) + (cc[1] * 0.55)) | 0;
+        b = ((b * 0.45) + (cc[2] * 0.55)) | 0;
+      }
+
+      // Interactive & wire-powered machine visual states (clear dim OFF vs glowing ON!)
       if (id === EL.SWITCH) {
         if (this.life[i] === 1) { r = 242; g = 166; b = 52; }
         else { r = 64; g = 60; b = 58; }
-      } else if (id === EL.LAMP && this.life[i] > 0) {
-        r = 252; g = 216; b = 96;
+      } else if (id === EL.LAMP) {
+        if (this.life[i] > 0) { r = 252; g = 216; b = 96; }
+        else { r = 74; g = 64; b = 46; }
       } else if (id === EL.GATE && this.life[i] > 0) {
         const gx = i % W, gy = (i / W) | 0;
         if (((gx + gy) & 3) === 0) { r = 92; g = 74; b = 52; }
         else { r = 26; g = 22; b = 18; }
-      } else if (id === EL.ELECTROMAGNET && this.life[i] > 0) {
-        r = 224; g = 92; b = 64;
+      } else if (id === EL.HEATER || id === EL.ARC_FURNACE || id === EL.BURNER || id === EL.IGNITER) {
+        if (this.life[i] > 0) {
+          r = Math.min(255, r + 48); g = Math.min(255, g + 36); b = Math.min(255, b + 14);
+        } else {
+          r = (r * 0.42) | 0; g = (g * 0.42) | 0; b = (b * 0.45) | 0;
+        }
+      } else if (id === EL.COOLER || id === EL.CRYO_WALL) {
+        if (this.life[i] > 0) {
+          r = Math.min(255, r + 32); g = Math.min(255, g + 38); b = Math.min(255, b + 58);
+        } else {
+          r = (r * 0.46) | 0; g = (g * 0.46) | 0; b = (b * 0.50) | 0;
+        }
+      } else if (id === EL.MAGNET || id === EL.ELECTROMAGNET || id === EL.LASER || id === EL.FAN || id === EL.GRAVITY_WELL || id === EL.PUMP) {
+        if (this.life[i] > 0) {
+          r = Math.min(255, r + 52); g = Math.min(255, g + 36); b = Math.min(255, b + 20);
+        } else {
+          r = (r * 0.48) | 0; g = (g * 0.48) | 0; b = (b * 0.50) | 0;
+        }
       } else if (id === EL.TEMP_SENSOR && this.life[i] > 0) {
         r = 238; g = 124; b = 56;
       }
@@ -1926,6 +2576,94 @@ class SandboxEngine {
       }
     }
 
-    ctx.putImageData(this.imgData, 0, 0);
+    // Stamp crisp multi-pixel pixel-art Fish, Shrimp & Shark sprites (facing swim dir, animated tail, NO cyan/teal!)
+    if (!heatMode && creatures.length > 0) {
+      const wag = (this.frame >> 3) & 1;
+      const pack = (r, g, b) => (255 << 24) | (b << 16) | (g << 8) | r;
+      const fishPalettes = [
+        { B: pack(242, 136, 42), L: pack(252, 198, 114), F: pack(214, 84, 28),  E: pack(20, 18, 18) }, // Goldfish Orange
+        { B: pack(238, 184, 52), L: pack(252, 228, 138), F: pack(204, 126, 30), E: pack(20, 18, 18) }, // Warm Amber-Gold
+        { B: pack(232, 92, 74),  L: pack(250, 170, 148), F: pack(188, 54, 48),  E: pack(20, 18, 18) }, // Coral-Red
+      ];
+      const shrimpPal = {
+        B: pack(236, 114, 88), L: pack(250, 168, 140), F: pack(204, 84, 66), E: pack(22, 18, 18),
+      };
+      const sharkPal = {
+        D: pack(88, 98, 114),  M: pack(124, 134, 148), L: pack(198, 204, 212),
+        G: pack(56, 64, 78),   F: pack(82, 92, 108),   E: pack(16, 16, 18),
+      };
+
+      const fishA = [
+        'F..FF..',
+        '.FBBBBB',
+        '..BBLEB',
+        '...LLL.',
+      ];
+      const fishB = [
+        '...FF..',
+        '.FBBBBB',
+        'F.BBLEB',
+        '...LLL.',
+      ];
+      const shrimpSpr = [
+        '.BLBF',
+        'FLBBE',
+        'F..F.',
+      ];
+      const sharkA = [
+        'F....DD.....',
+        'FF..DDDDD...',
+        '.FDDDDMDDE..',
+        '..GMMMGMLLL.',
+        '....LLLLL...',
+      ];
+      const sharkB = [
+        '.....DD.....',
+        'FF..DDDDD...',
+        '.FDDDDMDDE..',
+        'F.GMMMGMLLL.',
+        '....LLLLL...',
+      ];
+
+      const stamp = (cx, cy, flipX, rows, pal) => {
+        const sh = rows.length;
+        const sw = rows[0].length;
+        const ox = cx - (sw >> 1);
+        const oy = cy - (sh >> 1);
+        for (let ry = 0; ry < sh; ry++) {
+          const py = oy + ry;
+          if (py < 0 || py >= H) continue;
+          const rowStr = rows[ry];
+          const rowOff = py * W;
+          for (let rx = 0; rx < sw; rx++) {
+            const ch = rowStr[rx];
+            if (ch === '.') continue;
+            const px = ox + (flipX ? (sw - 1 - rx) : rx);
+            if (px < 0 || px >= W) continue;
+            const pm = mat[rowOff + px];
+            // Never overwrite solid glass/wall/crucible tank barriers!
+            if (pm === EL.GLASS || pm === EL.WALL || pm === EL.CRUCIBLE || pm === EL.INSULATOR) continue;
+            p32[rowOff + px] = pal[ch];
+          }
+        }
+      };
+
+      for (let c = 0; c < creatures.length; c++) {
+        const ci = creatures[c];
+        const cid = mat[ci];
+        const cx = ci % W, cy = (ci / W) | 0;
+        const flipX = this.dir[ci] === 1;
+        const animBit = (wag ^ (cv[ci] & 1)) === 1;
+        if (cid === EL.FISH) {
+          stamp(cx, cy, flipX, animBit ? fishA : fishB, fishPalettes[cv[ci] % 3]);
+        } else if (cid === EL.SHRIMP) {
+          stamp(cx, cy, flipX, shrimpSpr, shrimpPal);
+        } else if (cid === EL.SHARK) {
+          stamp(cx, cy, flipX, animBit ? sharkA : sharkB, sharkPal);
+        }
+      }
+    }
+
+        ctx.putImageData(this.imgData, 0, 0);
   }
 }

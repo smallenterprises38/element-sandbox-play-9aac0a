@@ -147,14 +147,18 @@
                el.state === STATE_LIQUID ? 'Liquid' :
                el.state === STATE_GAS ? 'Gas' :
                el.state === STATE_POWDER ? 'Powder' : 'Solid';
+    const isWiredMach = id === EL.HEATER || id === EL.ARC_FURNACE || id === EL.COOLER || id === EL.CRYO_WALL ||
+                        id === EL.BURNER || id === EL.FAN || id === EL.MAGNET || id === EL.ELECTROMAGNET ||
+                        id === EL.LASER || id === EL.GRAVITY_WELL || id === EL.IGNITER || id === EL.PUMP;
     const extra = id === EL.SWITCH ? (engine.life[i] === 1 ? ' · ON' : ' · OFF') :
                   id === EL.GATE ? (engine.life[i] > 0 ? ' · OPEN' : ' · CLOSED') :
-                  id === EL.LAMP ? (engine.life[i] > 0 ? ' · LIT' : ' · OFF') : '';
+                  id === EL.LAMP ? (engine.life[i] > 0 ? ' · LIT' : ' · OFF') :
+                  isWiredMach ? (engine.life[i] > 0 ? ' · ON' : ' · OFF (wire to power)') : '';
     inspectorEl.textContent = `${el.name}${extra} · ${ph} · ${t}°C`;
   }
 
   function updateBrushRing(clientX, clientY, visible) {
-    if (!visible) {
+    if (!visible || !state.mode) {
       brushRing.style.display = 'none';
       return;
     }
@@ -183,6 +187,7 @@
 
   // ==================== BRESENHAM STROKE APPLICATION ====================
   function applyAt(gx, gy, vx, vy) {
+    if (!state.mode) return;
     const r = state.brushSize;
     switch (state.mode) {
       case 'paint': engine.paintBrush(gx, gy, r, state.selectedEl); break;
@@ -214,51 +219,42 @@
     }
   }
 
-  // ==================== MULTI-TOUCH PINCH-ZOOM, PAN & SINGLE-FINGER DRAW ====================
-  const activePointers = new Map(); // pointerId -> { x, y }
-  let activeDrawPointerId = null;
-  let gestureSuppressed = false;
-  let pinchPrevMidX = 0;
-  let pinchPrevMidY = 0;
-  let pinchPrevDist = 0;
-  let pinchActive = false;
+  // ==================== BULLETPROOF NATIVE TOUCH + MOUSE CONTROLLER ====================
+  // Touch uses native touchstart/touchmove/touchend/touchcancel with e.touches.length as the
+  // SINGLE source of truth so a missed pointerup on iOS WKWebView can NEVER lock pinch-zoom!
+  let isPinching = false;
+  let wasPinching = false;
+  let isPanning = false;
+  let panStartX = 0, panStartY = 0, panOrigX = 0, panOrigY = 0;
+  let pinchPrevMidX = 0, pinchPrevMidY = 0, pinchPrevDist = 0;
+  let activeMousePointerId = null;
 
-  function getTwoPointerMetrics() {
-    const pts = Array.from(activePointers.values());
-    const p1 = pts[0], p2 = pts[1];
+  function resetAllGestures() {
+    isPinching = false;
+    wasPinching = false;
+    isPanning = false;
+    state.pointerDown = false;
+    state.lastGX = -1;
+    state.lastGY = -1;
+    activeMousePointerId = null;
+    updateBrushRing(0, 0, false);
+  }
+
+  function getTouchPairMetrics(t0, t1) {
     const stageRect = stage.getBoundingClientRect();
-    const midX = ((p1.x + p2.x) * 0.5) - stageRect.left;
-    const midY = ((p1.y + p2.y) * 0.5) - stageRect.top;
-    const dist = Math.max(10, Math.hypot(p2.x - p1.x, p2.y - p1.y));
+    const midX = ((t0.clientX + t1.clientX) * 0.5) - stageRect.left;
+    const midY = ((t0.clientY + t1.clientY) * 0.5) - stageRect.top;
+    const dist = Math.max(10, Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY));
     return { midX, midY, dist };
   }
 
-  stage.addEventListener('pointerdown', (e) => {
-    if (e.target === zoomResetBtn) return;
-    e.preventDefault();
-    audio.ensure();
-    try { stage.setPointerCapture(e.pointerId); } catch (_) {}
-    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  function beginSingleInput(clientX, clientY) {
+    const { gx, gy } = clientToGrid(clientX, clientY);
+    state.curGX = gx;
+    state.curGY = gy;
+    updateInspector(gx, gy);
 
-    // As soon as 2+ fingers touch, immediately cancel any draw stroke and switch to pinch/pan!
-    if (activePointers.size >= 2) {
-      state.pointerDown = false;
-      activeDrawPointerId = null;
-      gestureSuppressed = true;
-      updateBrushRing(0, 0, false);
-      const m = getTwoPointerMetrics();
-      pinchPrevMidX = m.midX;
-      pinchPrevMidY = m.midY;
-      pinchPrevDist = m.dist;
-      pinchActive = true;
-      return;
-    }
-
-    // Single finger down (only draw if not exiting a multi-touch gesture)
-    if (gestureSuppressed) return;
-    const { gx, gy } = clientToGrid(e.clientX, e.clientY);
-
-    // Interactive Switch tap-to-toggle: tapping directly on an existing Switch in any non-erase mode toggles ON/OFF!
+    // Interactive Switch tap-to-toggle in any non-erase mode
     if (state.mode !== 'erase' && engine.mat[gy * engine.w + gx] === EL.SWITCH) {
       engine.toggleSwitchCluster(gx, gy);
       engine.render(ctx);
@@ -266,63 +262,48 @@
       return;
     }
 
-    activeDrawPointerId = e.pointerId;
-    state.pointerDown = true;
-    state.lastGX = gx;
-    state.lastGY = gy;
-    state.curGX = gx;
-    state.curGY = gy;
-    engine.beginBrushFrame();
-    applyAt(gx, gy, 0, 0);
-    updateInspector(gx, gy);
-    updateBrushRing(e.clientX, e.clientY, true);
-  });
-
-  stage.addEventListener('pointermove', (e) => {
-    if (activePointers.has(e.pointerId)) {
-      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    }
-
-    // Two-finger pinch-zoom + pan
-    if (activePointers.size >= 2) {
-      e.preventDefault();
+    // Deselected (Pan / Inspect mode): NEVER paint/heat/cool/mix/erase; pan if zoomed in!
+    if (!state.mode) {
       state.pointerDown = false;
-      activeDrawPointerId = null;
-      gestureSuppressed = true;
       updateBrushRing(0, 0, false);
-
-      const m = getTwoPointerMetrics();
-      if (!pinchActive) {
-        pinchPrevMidX = m.midX;
-        pinchPrevMidY = m.midY;
-        pinchPrevDist = m.dist;
-        pinchActive = true;
-        return;
+      if (view.zoom > 1.01) {
+        isPanning = true;
+        panStartX = clientX;
+        panStartY = clientY;
+        panOrigX = view.panX;
+        panOrigY = view.panY;
       }
-      const scaleFactor = m.dist / Math.max(10, pinchPrevDist);
-      const newZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, view.zoom * scaleFactor));
-      const cx = (pinchPrevMidX - view.panX) / view.zoom;
-      const cy = (pinchPrevMidY - view.panY) / view.zoom;
-      view.zoom = newZoom;
-      view.panX = m.midX - cx * newZoom;
-      view.panY = m.midY - cy * newZoom;
-      applyViewTransform();
-
-      pinchPrevMidX = m.midX;
-      pinchPrevMidY = m.midY;
-      pinchPrevDist = m.dist;
       return;
     }
 
-    const { gx, gy } = clientToGrid(e.clientX, e.clientY);
+    // Armed tool/element: apply cleanly!
+    isPanning = false;
+    state.pointerDown = true;
+    state.lastGX = gx;
+    state.lastGY = gy;
+    engine.beginBrushFrame();
+    applyAt(gx, gy, 0, 0);
+    updateBrushRing(clientX, clientY, true);
+  }
+
+  function moveSingleInput(clientX, clientY) {
+    const { gx, gy } = clientToGrid(clientX, clientY);
     state.curGX = gx;
     state.curGY = gy;
     updateInspector(gx, gy);
-    if (!gestureSuppressed && (e.pointerType === 'mouse' || state.pointerDown)) {
-      updateBrushRing(e.clientX, e.clientY, true);
+
+    if (!state.mode) {
+      updateBrushRing(0, 0, false);
+      if (isPanning && view.zoom > 1.01) {
+        view.panX = panOrigX + (clientX - panStartX);
+        view.panY = panOrigY + (clientY - panStartY);
+        applyViewTransform();
+      }
+      return;
     }
-    if (!state.pointerDown || gestureSuppressed || e.pointerId !== activeDrawPointerId) return;
-    e.preventDefault();
+
+    if (!state.pointerDown) return;
+    updateBrushRing(clientX, clientY, true);
     if (state.mode === 'blast' || state.mode === 'lightning') {
       if (Math.hypot(gx - state.lastGX, gy - state.lastGY) >= 6) {
         applyAt(gx, gy, 0, 0);
@@ -334,28 +315,130 @@
       state.lastGX = gx;
       state.lastGY = gy;
     }
-  });
+  }
 
-  const endPointer = (e) => {
-    activePointers.delete(e.pointerId);
-    if (e.pointerId === activeDrawPointerId) {
+  // ---- NATIVE TOUCH EVENTS (Single source of truth: e.touches.length) ----
+  stage.addEventListener('touchstart', (e) => {
+    if (e.target === zoomResetBtn) return;
+    e.preventDefault();
+    audio.ensure();
+    const n = e.touches.length;
+    if (n >= 2) {
+      // Immediately cancel any draw/pan stroke and enter pinch-zoom/pan!
       state.pointerDown = false;
-      activeDrawPointerId = null;
-    }
-    if (activePointers.size < 2) {
-      pinchActive = false;
-    }
-    if (activePointers.size === 0) {
-      gestureSuppressed = false;
-      state.pointerDown = false;
-      activeDrawPointerId = null;
+      isPanning = false;
+      isPinching = true;
+      wasPinching = true;
       updateBrushRing(0, 0, false);
+      const m = getTouchPairMetrics(e.touches[0], e.touches[1]);
+      pinchPrevMidX = m.midX;
+      pinchPrevMidY = m.midY;
+      pinchPrevDist = m.dist;
+      return;
+    }
+    if (n === 1) {
+      if (wasPinching) return; // Wait until all fingers lift before painting
+      beginSingleInput(e.touches[0].clientX, e.touches[0].clientY);
+    }
+  }, { passive: false });
+
+  stage.addEventListener('touchmove', (e) => {
+    if (e.target === zoomResetBtn) return;
+    e.preventDefault();
+    const n = e.touches.length;
+    if (n >= 2) {
+      state.pointerDown = false;
+      isPanning = false;
+      updateBrushRing(0, 0, false);
+      const m = getTouchPairMetrics(e.touches[0], e.touches[1]);
+      if (!isPinching) {
+        isPinching = true;
+        wasPinching = true;
+        pinchPrevMidX = m.midX;
+        pinchPrevMidY = m.midY;
+        pinchPrevDist = m.dist;
+        return;
+      }
+      const scaleFactor = m.dist / Math.max(10, pinchPrevDist);
+      const newZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, view.zoom * scaleFactor));
+      const cx = (pinchPrevMidX - view.panX) / view.zoom;
+      const cy = (pinchPrevMidY - view.panY) / view.zoom;
+      view.zoom = newZoom;
+      view.panX = m.midX - cx * newZoom;
+      view.panY = m.midY - cy * newZoom;
+      applyViewTransform();
+      pinchPrevMidX = m.midX;
+      pinchPrevMidY = m.midY;
+      pinchPrevDist = m.dist;
+      return;
+    }
+    if (n === 1) {
+      if (wasPinching) return;
+      moveSingleInput(e.touches[0].clientX, e.touches[0].clientY);
+    }
+  }, { passive: false });
+
+  const endTouch = (e) => {
+    const n = e.touches.length;
+    if (n === 0) {
+      resetAllGestures();
+    } else if (n === 1) {
+      // One finger lifted from a 2-finger pinch — stop pinching, stay quiet until 0 touches!
+      isPinching = false;
+      state.pointerDown = false;
+      isPanning = false;
+      updateBrushRing(0, 0, false);
+    } else if (n >= 2) {
+      const m = getTouchPairMetrics(e.touches[0], e.touches[1]);
+      pinchPrevMidX = m.midX;
+      pinchPrevMidY = m.midY;
+      pinchPrevDist = m.dist;
     }
   };
-  stage.addEventListener('pointerup', endPointer);
-  stage.addEventListener('pointercancel', endPointer);
+  stage.addEventListener('touchend', endTouch, { passive: false });
+  stage.addEventListener('touchcancel', () => resetAllGestures(), { passive: false });
+
+  // ---- MOUSE / STYLUS POINTER EVENTS ONLY (never touch!) ----
+  stage.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch') return;
+    if (e.target === zoomResetBtn) return;
+    e.preventDefault();
+    audio.ensure();
+    try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+    activeMousePointerId = e.pointerId;
+    beginSingleInput(e.clientX, e.clientY);
+  });
+
+  stage.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch') return;
+    const { gx, gy } = clientToGrid(e.clientX, e.clientY);
+    state.curGX = gx;
+    state.curGY = gy;
+    updateInspector(gx, gy);
+    if (state.mode) updateBrushRing(e.clientX, e.clientY, true);
+    else updateBrushRing(0, 0, false);
+    if (e.pointerId !== activeMousePointerId) return;
+    e.preventDefault();
+    moveSingleInput(e.clientX, e.clientY);
+  });
+
+  const endMousePointer = (e) => {
+    if (e.pointerType === 'touch') return;
+    if (e.pointerId === activeMousePointerId) {
+      state.pointerDown = false;
+      isPanning = false;
+      activeMousePointerId = null;
+    }
+  };
+  stage.addEventListener('pointerup', endMousePointer);
+  stage.addEventListener('pointercancel', () => resetAllGestures());
   stage.addEventListener('pointerleave', () => {
-    if (!state.pointerDown && activePointers.size === 0) updateBrushRing(0, 0, false);
+    if (!state.pointerDown && !isPanning) updateBrushRing(0, 0, false);
+  });
+
+  window.addEventListener('blur', resetAllGestures);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') resetAllGestures();
   });
 
   // Desktop mouse-wheel zoom around cursor
@@ -371,7 +454,7 @@
 
   // ==================== TOP BAR CONTROLS ====================
   const btnPlay = document.getElementById('btn-play');
-  const btnStep = document.getElementById('btn-step');
+  const btnSpeed = document.getElementById('btn-speed');
   const btnHeatView = document.getElementById('btn-heatview');
   const btnPresets = document.getElementById('btn-presets');
   const btnClear = document.getElementById('btn-clear');
@@ -386,13 +469,20 @@
     btnPlay.classList.toggle('active', engine.paused);
   });
 
-  btnStep.addEventListener('click', () => {
-    engine.paused = true;
-    btnPlay.textContent = 'Play';
-    btnPlay.classList.add('active');
-    engine.step();
-    engine.render(ctx);
+  const SPEEDS = [1, 2, 3, 0.25, 0.5];
+  let speedIdx = 0, speedAccum = 0, stepCount = 0;
+  btnSpeed.addEventListener('click', () => {
+    speedIdx = (speedIdx + 1) % SPEEDS.length;
+    const s = SPEEDS[speedIdx];
+    speedAccum = 0;
+    btnSpeed.textContent = s + 'x';
+    btnSpeed.classList.toggle('active', s !== 1);
   });
+  window.__crucibleSpeed = {
+    get speed() { return SPEEDS[speedIdx]; },
+    get steps() { return stepCount; },
+    get paused() { return engine.paused; },
+  };
 
   btnHeatView.addEventListener('click', () => {
     engine.heatView = !engine.heatView;
@@ -522,6 +612,12 @@
   function updateInfoStrip() {
     if (!infoNameEl || !infoBadgesEl || !infoDescEl) return;
     const badges = [];
+    if (!state.mode) {
+      infoNameEl.textContent = 'Pan / Inspect';
+      infoBadgesEl.innerHTML = '<span class="info-badge">Nothing selected</span>';
+      infoDescEl.textContent = 'Nothing selected — pan & pinch to zoom, or pick a tool/element';
+      return;
+    }
     if (state.mode === 'paint') {
       const el = ELEMENTS[state.selectedEl];
       infoNameEl.textContent = el.name;
@@ -551,6 +647,12 @@
   }
 
   function updateActiveBadge() {
+    if (!state.mode) {
+      activeSwatch.style.background = '#6e6862';
+      activeLabel.textContent = 'Pan / View';
+      updateInfoStrip();
+      return;
+    }
     if (state.mode === 'paint') {
       const el = ELEMENTS[state.selectedEl];
       activeSwatch.style.background = `rgb(${el.color[0]},${el.color[1]},${el.color[2]})`;
@@ -565,13 +667,19 @@
   }
 
   function setMode(m) {
-    state.mode = m;
-    modeButtons.forEach(b => b.classList.toggle('active', b.dataset.mode === m));
+    state.mode = m || null;
+    modeButtons.forEach(b => b.classList.toggle('active', !!state.mode && b.dataset.mode === state.mode));
+    if (!state.mode) updateBrushRing(0, 0, false);
     updateActiveBadge();
+    if (typeof renderElementGrid === 'function') renderElementGrid();
   }
 
   modeButtons.forEach(b => {
-    b.addEventListener('click', () => setMode(b.dataset.mode));
+    b.addEventListener('click', () => {
+      // Tap active tool again -> deselect into Pan/Inspect mode!
+      if (state.mode === b.dataset.mode) setMode(null);
+      else setMode(b.dataset.mode);
+    });
   });
 
   const sizeSlider = document.getElementById('size-slider');
@@ -635,7 +743,7 @@
         btn.className = 'el-pill' + (state.mode === m ? ' selected' : '');
         btn.innerHTML = `<span class="swatch" style="background:rgb(${t.color[0]},${t.color[1]},${t.color[2]})"></span><span>${t.name}</span>`;
         btn.title = t.desc;
-        btn.addEventListener('click', () => { setMode(m); renderElementGrid(); });
+        btn.addEventListener('click', () => { setMode(state.mode === m ? null : m); });
         elGridEl.appendChild(btn);
       });
       return;
@@ -654,7 +762,10 @@
       btn.className = 'el-pill' + (state.mode === 'paint' && state.selectedEl === id ? ' selected' : '');
       btn.innerHTML = `<span class="swatch" style="background:rgb(${el.color[0]},${el.color[1]},${el.color[2]})"></span><span>${el.short}</span>`;
       btn.title = el.desc;
-      btn.addEventListener('click', () => selectElement(id));
+      btn.addEventListener('click', () => {
+        if (state.mode === 'paint' && state.selectedEl === id) setMode(null);
+        else selectElement(id);
+      });
       elGridEl.appendChild(btn);
     });
   }
@@ -674,12 +785,13 @@
   // ==================== 60FPS ANIMATION LOOP ====================
   function tick() {
     // Continuous hold-to-apply for Heat / Cool / Paint / Erase while finger stays held down
-    if (state.pointerDown && state.curGX >= 0 && state.mode !== 'blast' && state.mode !== 'mix' && state.mode !== 'lightning') {
+    if (state.pointerDown && state.mode && state.curGX >= 0 && state.mode !== 'blast' && state.mode !== 'mix' && state.mode !== 'lightning') {
       engine.beginBrushFrame();
       applyAt(state.curGX, state.curGY, 0, 0);
     }
     if (!engine.paused) {
-      engine.step();
+      speedAccum += SPEEDS[speedIdx];
+      while (speedAccum >= 1) { engine.step(); stepCount++; speedAccum -= 1; }
     }
     engine.render(ctx);
     if (state.curGX >= 0) updateInspector(state.curGX, state.curGY);

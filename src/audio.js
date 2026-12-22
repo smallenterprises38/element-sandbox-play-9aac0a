@@ -10,6 +10,7 @@ class SandboxAudio {
     this.lastFizz = 0;
     this.lastBoom = 0;
     this.lastZap = 0;
+    this.lastChomp = 0;
 
     // Resume AudioContext reliably when returning from background on iOS
     const wake = () => this.resume();
@@ -99,7 +100,27 @@ class SandboxAudio {
     osc.stop(t + 0.095);
   }
 
-  playNoise(ctx, dur, freq, vol) {
+  playChomp() {
+    const now = performance.now();
+    if (now - this.lastChomp < 180) return;
+    this.lastChomp = now;
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(190, t);
+    osc.frequency.exponentialRampToValueAtTime(68, t + 0.065);
+    gain.gain.setValueAtTime(0.085, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.08);
+    this.playNoise(ctx, 0.045, 1100, 0.03);
+  }
+
+    playNoise(ctx, dur, freq, vol) {
     const len = Math.max(1, (ctx.sampleRate * dur) | 0);
     const buf = ctx.createBuffer(1, len, ctx.sampleRate);
     const d = buf.getChannelData(0);

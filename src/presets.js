@@ -36,11 +36,31 @@ const PRESETS = [
       rect(fx - fw + 2, fy - 20, fx - 1, fy - 2, EL.GOLD, 1, 1650);
       rect(fx + 1, fy - 20, fx + fw - 2, fy - 2, EL.IRON, 1, 1680);
 
-      // Cooler ingot mold below the spout
+      // Wire Battery -> Switch (ON) -> Heater so the automated smelter runs & can be toggled!
+      const swX = Math.min(W - 8, fx + fw + 9);
+      rect(fx + fw + 1, fy + 1, swX - 2, fy + 3, EL.WIRE);
+      rect(swX - 1, fy + 1, swX + 2, fy + 4, EL.SWITCH);
+      for (let sy = fy + 1; sy <= fy + 4; sy++)
+        for (let sx = swX - 1; sx <= swX + 2; sx++)
+          if (eng.inBounds(sx, sy) && eng.mat[sy * W + sx] === EL.SWITCH) eng.life[sy * W + sx] = 1;
+      rect(swX + 3, fy + 1, Math.min(W - 2, swX + 6), fy + 4, EL.BATTERY);
+      // Bridge wire across the Heater spout so both halves of Heater stay powered
+      rect(fx - 3, fy + 5, fx + 3, fy + 6, EL.WIRE);
+      rect(fx - 4, fy + 4, fx - 3, fy + 6, EL.WIRE);
+      rect(fx + 3, fy + 4, fx + 4, fy + 6, EL.WIRE);
+
+      // Cooler ingot mold below the spout (wired to its own Battery + Switch ON)
       const my = Math.min(H - 12, fy + 48);
       rect(fx - 34, my, fx + 34, my + 5, EL.COOLER);
       rect(fx - 34, my - 18, fx - 30, my + 5, EL.CRUCIBLE);
       rect(fx + 30, my - 18, fx + 34, my + 5, EL.CRUCIBLE);
+      const cSwX = Math.min(W - 8, fx + 39);
+      rect(fx + 35, my + 1, cSwX - 2, my + 3, EL.WIRE);
+      rect(cSwX - 1, my + 1, cSwX + 2, my + 4, EL.SWITCH);
+      for (let sy = my + 1; sy <= my + 4; sy++)
+        for (let sx = cSwX - 1; sx <= cSwX + 2; sx++)
+          if (eng.inBounds(sx, sy) && eng.mat[sy * W + sx] === EL.SWITCH) eng.life[sy * W + sx] = 1;
+      rect(cSwX + 3, my + 1, Math.min(W - 2, cSwX + 6), my + 4, EL.BATTERY);
     }
   },
   {
@@ -238,12 +258,12 @@ const PRESETS = [
   {
     id: 'aquarium',
     name: 'Aquarium Ecosystem',
-    desc: 'Glass tank with Sand & Gravel bed, Water, Kelp, Algae, Plankton, bottom-feeding Shrimp & swimming Fish!',
+    desc: 'Glass tank with Sand & Gravel bed, Salt Water, Kelp, Coral, Algae, Plankton, scuttling Shrimp, swimming Fish & a hunting Shark!',
     build(eng) {
       eng.clear();
       const W = eng.w, H = eng.h;
-      const x1 = Math.floor(W * 0.10), x2 = Math.floor(W * 0.90);
-      const y1 = Math.floor(H * 0.24), y2 = Math.floor(H * 0.88);
+      const x1 = Math.floor(W * 0.08), x2 = Math.floor(W * 0.92);
+      const y1 = Math.floor(H * 0.22), y2 = Math.floor(H * 0.88);
 
       // Thick Glass aquarium tank
       for (let x = x1; x <= x2; x++) {
@@ -256,16 +276,16 @@ const PRESETS = [
         }
       }
 
-      // Sand & Gravel substrate bed + decorative Stone reef rocks
+      // Sand & Gravel substrate bed + decorative Stone reef rock
       const bedTop = y2 - 14;
       for (let x = x1 + 4; x <= x2 - 4; x++) {
-        const hOff = Math.round(Math.sin(x * 0.09) * 3);
+        const hOff = Math.round(Math.sin(x * 0.09) * 2);
         for (let y = bedTop + hOff; y < y2 - 4; y++) {
           eng.setCell(x, y, (y > bedTop + hOff + 4 || (x + y) % 5 === 0) ? EL.GRAVEL : EL.SAND);
         }
       }
       // Small Stone mound on right for Coral
-      const rx = Math.floor(W * 0.70);
+      const rx = Math.floor(W * 0.72);
       for (let dy = -6; dy <= 4; dy++) {
         for (let dx = -10; dx <= 10; dx++) {
           if (dx * dx * 0.35 + dy * dy <= 28) eng.setCell(rx + dx, bedTop + dy, EL.STONE);
@@ -280,9 +300,9 @@ const PRESETS = [
       }
 
       // Plant Kelp stalks on the left/center substrate
-      const kelpXs = [Math.floor(W * 0.22), Math.floor(W * 0.28), Math.floor(W * 0.44), Math.floor(W * 0.56)];
+      const kelpXs = [Math.floor(W * 0.20), Math.floor(W * 0.27), Math.floor(W * 0.43), Math.floor(W * 0.56)];
       for (const kx of kelpXs) {
-        for (let dy = 0; dy < 22; dy++) {
+        for (let dy = 0; dy < 20; dy++) {
           const sway = Math.round(Math.sin(dy * 0.35) * 1.2);
           eng.setCell(kx + sway, bedTop - 2 - dy, EL.KELP);
         }
@@ -290,33 +310,50 @@ const PRESETS = [
 
       // Seed Coral on the Stone reef
       for (let dx = -5; dx <= 5; dx += 3) {
-        for (let dy = 0; dy < 8; dy++) eng.setCell(rx + dx, bedTop - 7 - dy, EL.CORAL);
+        for (let dy = 0; dy < 7; dy++) eng.setCell(rx + dx, bedTop - 7 - dy, EL.CORAL);
       }
 
-      // Seed Algae patches & drifting Plankton
-      for (let k = 0; k < 28; k++) {
+      // Seed Algae tufts & drifting Plankton
+      for (let k = 0; k < 22; k++) {
         const ax = x1 + 8 + ((Math.random() * (x2 - x1 - 16)) | 0);
-        const ay = bedTop - 4 - ((Math.random() * 14) | 0);
+        const ay = bedTop - 3 - ((Math.random() * 10) | 0);
         if (eng.mat[ay * W + ax] === EL.SALT_WATER) eng.setCell(ax, ay, EL.ALGAE);
       }
-      for (let k = 0; k < 34; k++) {
+      for (let k = 0; k < 26; k++) {
         const px = x1 + 10 + ((Math.random() * (x2 - x1 - 20)) | 0);
         const py = y1 + 16 + ((Math.random() * (bedTop - y1 - 30)) | 0);
         if (eng.mat[py * W + px] === EL.SALT_WATER) eng.setCell(px, py, EL.PLANKTON);
       }
 
-      // Add Bottom-dwelling Shrimp along the bed
-      for (let k = 0; k < 10; k++) {
-        const sx = x1 + 12 + ((Math.random() * (x2 - x1 - 24)) | 0);
-        eng.setCell(sx, bedTop - 5, EL.SHRIMP);
+      // Add 5 well-spaced bottom-dwelling Shrimp along the seabed
+      const tankSpan = (x2 - x1) - 24;
+      for (let k = 0; k < 5; k++) {
+        const sx = x1 + 12 + Math.floor(((k + 0.5) / 5) * tankSpan);
+        const sy = bedTop - 5;
+        eng.setCell(sx, sy, EL.SHRIMP);
+        eng.dir[sy * W + sx] = k & 1;
       }
 
-      // Add Swimming Fish school
-      for (let k = 0; k < 14; k++) {
-        const fx = x1 + 14 + ((Math.random() * (x2 - x1 - 28)) | 0);
-        const fy = y1 + 18 + ((Math.random() * (bedTop - y1 - 36)) | 0);
+      // Add 9 well-spaced multi-pixel swimming Fish across mid/lower tank
+      const fishPositions = [
+        [0.18, 0.42], [0.30, 0.56], [0.42, 0.46],
+        [0.54, 0.62], [0.66, 0.50], [0.78, 0.44],
+        [0.26, 0.68], [0.48, 0.72], [0.74, 0.64],
+      ];
+      const waterTop = y1 + 14;
+      const waterSpan = Math.max(24, (bedTop - 8) - waterTop);
+      for (let k = 0; k < fishPositions.length; k++) {
+        const fx = x1 + 10 + Math.floor(fishPositions[k][0] * (x2 - x1 - 20));
+        const fy = waterTop + Math.floor(fishPositions[k][1] * waterSpan);
         eng.setCell(fx, fy, EL.FISH);
+        eng.dir[fy * W + fx] = k & 1;
       }
+
+      // Add 1 apex Shark cruising the upper-mid tank!
+      const sharkX = Math.floor((x1 + x2) * 0.45);
+      const sharkY = waterTop + Math.floor(waterSpan * 0.22);
+      eng.setCell(sharkX, sharkY, EL.SHARK);
+      eng.dir[sharkY * W + sharkX] = 0;
     }
   },
 ];
