@@ -598,6 +598,13 @@ html, body {
   #el-info-desc { -webkit-line-clamp: 1; flex: 1; }
 }
 
+@media (max-width: 420px) {
+  #topbar { padding: 4px 5px; gap: 4px; }
+  .brand { font-size: 11px; }
+  .top-actions { gap: 3px; }
+  .top-btn { padding: 4px 5px; font-size: 10.5px; }
+}
+
 </style>
 </head>
 <body>
@@ -606,7 +613,7 @@ html, body {
     <div class="brand">CRUCIBLE</div>
     <div class="top-actions">
       <button id="btn-play" class="top-btn">Pause</button>
-      <button id="btn-step" class="top-btn">+1</button>
+      <button id="btn-speed" class="top-btn" type="button">1x</button>
       <button id="btn-heatview" class="top-btn">Thermal</button>
       <button id="btn-presets" class="top-btn">Presets</button>
       <button id="btn-save" class="top-btn">Save</button>
@@ -3911,7 +3918,7 @@ const PRESETS = [
 
   // ==================== TOP BAR CONTROLS ====================
   const btnPlay = document.getElementById('btn-play');
-  const btnStep = document.getElementById('btn-step');
+  const btnSpeed = document.getElementById('btn-speed');
   const btnHeatView = document.getElementById('btn-heatview');
   const btnPresets = document.getElementById('btn-presets');
   const btnClear = document.getElementById('btn-clear');
@@ -3926,13 +3933,20 @@ const PRESETS = [
     btnPlay.classList.toggle('active', engine.paused);
   });
 
-  btnStep.addEventListener('click', () => {
-    engine.paused = true;
-    btnPlay.textContent = 'Play';
-    btnPlay.classList.add('active');
-    engine.step();
-    engine.render(ctx);
+  const SPEEDS = [1, 2, 3, 0.25, 0.5];
+  let speedIdx = 0, speedAccum = 0, stepCount = 0;
+  btnSpeed.addEventListener('click', () => {
+    speedIdx = (speedIdx + 1) % SPEEDS.length;
+    const s = SPEEDS[speedIdx];
+    speedAccum = 0;
+    btnSpeed.textContent = s + 'x';
+    btnSpeed.classList.toggle('active', s !== 1);
   });
+  window.__crucibleSpeed = {
+    get speed() { return SPEEDS[speedIdx]; },
+    get steps() { return stepCount; },
+    get paused() { return engine.paused; },
+  };
 
   btnHeatView.addEventListener('click', () => {
     engine.heatView = !engine.heatView;
@@ -4219,7 +4233,8 @@ const PRESETS = [
       applyAt(state.curGX, state.curGY, 0, 0);
     }
     if (!engine.paused) {
-      engine.step();
+      speedAccum += SPEEDS[speedIdx];
+      while (speedAccum >= 1) { engine.step(); stepCount++; speedAccum -= 1; }
     }
     engine.render(ctx);
     if (state.curGX >= 0) updateInspector(state.curGX, state.curGY);
