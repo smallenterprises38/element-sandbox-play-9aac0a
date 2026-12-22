@@ -698,6 +698,20 @@
     }
   }
 
+  const btnFill = document.getElementById('btn-fill');
+  state.fillOnly = false;
+  if (btnFill) {
+    btnFill.addEventListener('click', () => {
+      state.fillOnly = !state.fillOnly;
+      engine.fillOnly = state.fillOnly;
+      btnFill.classList.toggle('active', state.fillOnly);
+      btnFill.textContent = state.fillOnly ? 'Fill ✓' : 'Fill';
+      if (infoDescEl) infoDescEl.textContent = state.fillOnly
+        ? 'Fill Only ON — paints into empty space without overwriting existing blocks'
+        : 'Fill Only OFF — painting overwrites existing blocks as usual';
+    });
+  }
+
   if (sizeSlider) {
     sizeSlider.addEventListener('input', () => setBrushSize(sizeSlider.value));
     setBrushSize(state.brushSize);

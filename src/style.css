@@ -587,3 +587,14 @@ html, body {
   #el-info { padding: 2px 6px; flex-direction: row; align-items: center; gap: 6px; }
   #el-info-desc { -webkit-line-clamp: 1; flex: 1; }
 }
+
+@media (max-width: 420px) {
+  #topbar { padding: 4px 5px; gap: 4px; }
+  .brand { font-size: 11px; }
+  .top-actions { gap: 3px; }
+  .top-btn { padding: 4px 5px; font-size: 10.5px; }
+}
+
+.fill-btn { flex: 0 0 auto; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 7px; padding: 4px 7px; font-size: 11px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.fill-btn.active { background: #3a2812; border-color: #e8963a; color: #f6c48a; }
+#el-search { min-width: 0; }

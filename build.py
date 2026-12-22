@@ -32,7 +32,7 @@ html = f"""<!DOCTYPE html>
     <div class="brand">CRUCIBLE</div>
     <div class="top-actions">
       <button id="btn-play" class="top-btn">Pause</button>
-      <button id="btn-step" class="top-btn">+1</button>
+      <button id="btn-speed" class="top-btn" type="button">1x</button>
       <button id="btn-heatview" class="top-btn">Thermal</button>
       <button id="btn-presets" class="top-btn">Presets</button>
       <button id="btn-save" class="top-btn">Save</button>
@@ -68,6 +68,7 @@ html = f"""<!DOCTYPE html>
         <input id="size-slider" type="range" min="1" max="30" value="6" aria-label="Brush size">
         <span id="size-val">6</span>
       </div>
+      <button id="btn-fill" class="fill-btn" type="button" title="Paint only into empty space without erasing existing materials">Fill</button>
       <input id="el-search" type="search" placeholder="Search 185+..." autocomplete="off">
     </div>
 

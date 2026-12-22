@@ -605,6 +605,10 @@ html, body {
   .top-btn { padding: 4px 5px; font-size: 10.5px; }
 }
 
+.fill-btn { flex: 0 0 auto; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 7px; padding: 4px 7px; font-size: 11px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.fill-btn.active { background: #3a2812; border-color: #e8963a; color: #f6c48a; }
+#el-search { min-width: 0; }
+
 </style>
 </head>
 <body>
@@ -649,6 +653,7 @@ html, body {
         <input id="size-slider" type="range" min="1" max="30" value="6" aria-label="Brush size">
         <span id="size-val">6</span>
       </div>
+      <button id="btn-fill" class="fill-btn" type="button" title="Paint only into empty space without erasing existing materials">Fill</button>
       <input id="el-search" type="search" placeholder="Search 185+..." autocomplete="off">
     </div>
 
@@ -1662,7 +1667,7 @@ class SandboxEngine {
           this.pipeTemp[i] = 20;
         } else {
           const cur = this.mat[i];
-          const canPlace = cur === 0 || isSolidish || cur === EL.FIRE || cur === EL.SMOKE || cur === EL.STEAM ||
+          const canPlace = this.fillOnly ? (cur === 0 || (isAquatic && (cur === EL.WATER || cur === EL.SALT_WATER))) : cur === 0 || isSolidish || cur === EL.FIRE || cur === EL.SMOKE || cur === EL.STEAM ||
                            (isAquatic && (cur === EL.WATER || cur === EL.SALT_WATER));
           if (canPlace) {
             if (!isSolidish && r > 2 && el.state !== STATE_LIQUID && Math.random() < 0.25) continue;
@@ -5077,6 +5082,20 @@ const PRESETS = [
       sizeDotEl.style.width = dotPx + 'px';
       sizeDotEl.style.height = dotPx + 'px';
     }
+  }
+
+  const btnFill = document.getElementById('btn-fill');
+  state.fillOnly = false;
+  if (btnFill) {
+    btnFill.addEventListener('click', () => {
+      state.fillOnly = !state.fillOnly;
+      engine.fillOnly = state.fillOnly;
+      btnFill.classList.toggle('active', state.fillOnly);
+      btnFill.textContent = state.fillOnly ? 'Fill ✓' : 'Fill';
+      if (infoDescEl) infoDescEl.textContent = state.fillOnly
+        ? 'Fill Only ON — paints into empty space without overwriting existing blocks'
+        : 'Fill Only OFF — painting overwrites existing blocks as usual';
+    });
   }
 
   if (sizeSlider) {

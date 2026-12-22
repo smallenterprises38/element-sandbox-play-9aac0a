@@ -337,7 +337,7 @@ class SandboxEngine {
           this.pipeTemp[i] = 20;
         } else {
           const cur = this.mat[i];
-          const canPlace = cur === 0 || isSolidish || cur === EL.FIRE || cur === EL.SMOKE || cur === EL.STEAM ||
+          const canPlace = this.fillOnly ? (cur === 0 || (isAquatic && (cur === EL.WATER || cur === EL.SALT_WATER))) : cur === 0 || isSolidish || cur === EL.FIRE || cur === EL.SMOKE || cur === EL.STEAM ||
                            (isAquatic && (cur === EL.WATER || cur === EL.SALT_WATER));
           if (canPlace) {
             if (!isSolidish && r > 2 && el.state !== STATE_LIQUID && Math.random() < 0.25) continue;
