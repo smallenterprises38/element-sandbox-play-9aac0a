@@ -16,6 +16,7 @@ class SandboxEngine {
     this.colorVar = new Uint8Array(this.n);
     this.updated = new Uint8Array(this.n);
     this.charge = new Uint8Array(this.n);
+    this.powered = new Uint8Array(this.n);   // Smooth steady-glow power timer (prevents strobing/flashing!)
     this.cloneMat = new Uint16Array(this.n);
     this.brushMark = new Uint32Array(this.n);
     this.brushTick = 1;
@@ -45,6 +46,7 @@ class SandboxEngine {
     this.temp.fill(20);
     this.life.fill(0);
     this.charge.fill(0);
+    this.powered.fill(0);
     this.cloneMat.fill(0);
     this.updated.fill(0);
     this.brushMark.fill(0);
@@ -56,33 +58,39 @@ class SandboxEngine {
   }
 
 
-  // Flood-fill toggle a connected Switch cluster ON (life=1) <-> OFF (life=0)
+  // Uncapped 8-connected BFS toggle of an entire connected Switch cluster ON (life=1) <-> OFF (life=0)
   toggleSwitchCluster(gx, gy) {
     if (gx < 0 || gx >= this.w || gy < 0 || gy >= this.h) return null;
     const startIdx = gy * this.w + gx;
     if (this.mat[startIdx] !== EL.SWITCH) return null;
     const newState = this.life[startIdx] === 1 ? 0 : 1;
-    const W = this.w, H = this.h;
-    const queue = [startIdx];
-    const visited = new Set([startIdx]);
-    let count = 0;
-    while (queue.length > 0 && count < 800) {
-      const idx = queue.pop();
+    const W = this.w, H = this.h, N = this.n;
+    const visited = new Uint8Array(N);
+    const queue = new Int32Array(N);
+    let head = 0, tail = 0;
+    visited[startIdx] = 1;
+    queue[tail++] = startIdx;
+    while (head < tail) {
+      const idx = queue[head++];
       this.life[idx] = newState;
-      if (newState === 0) this.charge[idx] = 0;
-      count++;
+      if (newState === 0) {
+        this.charge[idx] = 0;
+        this.powered[idx] = 0;
+      }
       const x = idx % W, y = (idx / W) | 0;
-      const nbs = [
-        x > 0 ? idx - 1 : -1,
-        x < W - 1 ? idx + 1 : -1,
-        y > 0 ? idx - W : -1,
-        y < H - 1 ? idx + W : -1,
-      ];
-      for (let k = 0; k < 4; k++) {
-        const j = nbs[k];
-        if (j >= 0 && !visited.has(j) && this.mat[j] === EL.SWITCH) {
-          visited.add(j);
-          queue.push(j);
+      for (let dy = -1; dy <= 1; dy++) {
+        const ny = y + dy;
+        if (ny < 0 || ny >= H) continue;
+        const row = ny * W;
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dx === 0 && dy === 0) continue;
+          const nx = x + dx;
+          if (nx < 0 || nx >= W) continue;
+          const j = row + nx;
+          if (!visited[j] && this.mat[j] === EL.SWITCH) {
+            visited[j] = 1;
+            queue[tail++] = j;
+          }
         }
       }
     }
@@ -108,6 +116,7 @@ class SandboxEngine {
     this.temp[i] = forcedTemp !== null ? forcedTemp : el.defaultTemp;
     this.colorVar[i] = (Math.random() * 256) | 0;
     this.charge[i] = 0;
+    this.powered[i] = 0;
     this.cloneMat[i] = 0;
     this.dir[i] = (Math.random() < 0.5) ? 0 : 1;
     this.pipeCargo[i] = 0;
@@ -129,6 +138,7 @@ class SandboxEngine {
     t = this.life[i];     this.life[i] = this.life[j];         this.life[j] = t;
     t = this.colorVar[i]; this.colorVar[i] = this.colorVar[j]; this.colorVar[j] = t;
     t = this.charge[i];   this.charge[i] = this.charge[j];     this.charge[j] = t;
+    t = this.powered[i];  this.powered[i] = this.powered[j];   this.powered[j] = t;
     t = this.cloneMat[i]; this.cloneMat[i] = this.cloneMat[j]; this.cloneMat[j] = t;
     t = this.dir[i];      this.dir[i] = this.dir[j];           this.dir[j] = t;
     this.updated[i] = this.stamp;
@@ -319,6 +329,7 @@ class SandboxEngine {
           this.temp[i] = 20;
           this.life[i] = 0;
           this.charge[i] = 0;
+          this.powered[i] = 0;
           this.cloneMat[i] = 0;
           this.dir[i] = 0;
           this.pipeCargo[i] = 0;
@@ -670,9 +681,10 @@ class SandboxEngine {
           }
         }
 
-        // ---- 3. ELECTRICITY PROPAGATION (unlimited-distance conductive spark wave) ----
+        // ---- 3. ELECTRICITY PROPAGATION (steady calm power flow, Red/Blue Wire insulated!) ----
         const ch = this.charge[i];
         if (ch > 0) {
+          this.powered[i] = 18;
           if (id === EL.NICHROME) { curT = Math.min(1300, curT + 65); this.temp[i] = curT; }
           else if (el.isMetal) { curT = Math.min(2000, curT + 3); this.temp[i] = curT; }
 
@@ -688,10 +700,13 @@ class SandboxEngine {
               if (j < 0) continue;
               const nid = this.mat[j];
               if (nid === 0) continue;
+              // Red Wire & Blue Wire are insulated from each other!
+              if ((id === EL.WIRE && nid === EL.BLUE_WIRE) || (id === EL.BLUE_WIRE && nid === EL.WIRE)) continue;
               const nel = ELEMENTS[nid];
               if (nel.elec > 0.2 && this.charge[j] === 0) {
                 if (nid !== EL.SWITCH || this.life[j] === 1) {
                   this.charge[j] = 5;
+                  this.powered[j] = 18;
                 }
               } else if (nid === EL.C4) {
                 this.explode(j % W, (j / W) | 0, 13, 2200);
@@ -707,6 +722,8 @@ class SandboxEngine {
             }
           }
           this.charge[i] = ch - 1;
+        } else if (this.powered[i] > 0) {
+          this.powered[i]--;
         }
 
         // ---- 4. MACHINES ----
@@ -924,7 +941,7 @@ class SandboxEngine {
 
     // Helper for wire-powered active machines (OFF by default, ON while receiving charge)
     const tickPower = () => {
-      if (this.charge[i] > 0) this.life[i] = 14;
+      if (this.charge[i] > 0 || this.powered[i] > 0) this.life[i] = 18;
       else if (this.life[i] > 0) this.life[i]--;
       return this.life[i] > 0;
     };
@@ -2514,8 +2531,7 @@ class SandboxEngine {
       if (id === EL.POPCORN && this.life[i] === 1) {
         r = 248; g = 242; b = 222;
       } else if (id === EL.FIREFLY) {
-        const pulse = ((this.frame + (v & 31)) & 31) < 16 ? 1.0 : 0.55;
-        r = (252 * pulse) | 0; g = (218 * pulse) | 0; b = (84 * pulse) | 0;
+        r = 248; g = 214; b = 88;
       } else if (id === EL.PIPE && this.pipeCargo[i] > 0 && ELEMENTS[this.pipeCargo[i]]) {
         const cc = ELEMENTS[this.pipeCargo[i]].color;
         r = ((r * 0.45) + (cc[0] * 0.55)) | 0;
@@ -2556,9 +2572,17 @@ class SandboxEngine {
         r = 238; g = 124; b = 56;
       }
 
-      // Electrical spark highlight (warm golden-white, no cyan!)
-      if (ch[i] > 2) {
-        r = 252; g = 224; b = 112;
+      // Steady, calm powered glow (ZERO flashing/strobing/waves for accessibility!)
+      if (id === EL.BATTERY) {
+        r = 222; g = 172; b = 62;
+      } else if (id === EL.WIRE && this.powered[i] > 0) {
+        r = 248; g = 126; b = 72; // Steady warm glowing red-orange
+      } else if (id === EL.BLUE_WIRE && this.powered[i] > 0) {
+        r = 104; g = 144; b = 252; // Steady luminous royal-cobalt blue (NO cyan/teal!)
+      } else if (this.powered[i] > 0 && el.state !== STATE_MACHINE && id !== EL.WIRE && id !== EL.BLUE_WIRE) {
+        r = Math.min(255, r + 42);
+        g = Math.min(255, g + 30);
+        b = Math.min(255, b + 8);
       }
 
       r = r < 0 ? 0 : (r > 255 ? 255 : r | 0);
