@@ -1,0 +1,118 @@
+// ============================================================================
+// PROCEDURAL WEB AUDIO WITH IOS SAFARI / WKWEBVIEW RESUME SUPPORT
+// ============================================================================
+
+class SandboxAudio {
+  constructor() {
+    this.ctx = null;
+    this.muted = false;
+    this.lastSizzle = 0;
+    this.lastFizz = 0;
+    this.lastBoom = 0;
+    this.lastZap = 0;
+
+    // Resume AudioContext reliably when returning from background on iOS
+    const wake = () => this.resume();
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') wake();
+    });
+    window.addEventListener('pageshow', wake);
+    window.addEventListener('focus', wake);
+    window.addEventListener('pointerdown', wake, { passive: true });
+    window.addEventListener('touchstart', wake, { passive: true });
+  }
+
+  ensure() {
+    if (this.muted) return null;
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      try { this.ctx = new AC(); } catch (e) { return null; }
+    }
+    if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') {
+      this.ctx.resume().catch(() => {});
+    }
+    return this.ctx;
+  }
+
+  resume() {
+    if (!this.ctx || this.muted) return;
+    if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') {
+      this.ctx.resume().catch(() => {});
+    }
+  }
+
+  playBoom(radius = 8) {
+    const now = performance.now();
+    if (now - this.lastBoom < 90) return;
+    this.lastBoom = now;
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(110, t);
+    osc.frequency.exponentialRampToValueAtTime(28, t + 0.24);
+    const vol = Math.min(0.24, 0.08 + radius * 0.012);
+    gain.gain.setValueAtTime(vol, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.27);
+  }
+
+  playSizzle() {
+    const now = performance.now();
+    if (now - this.lastSizzle < 140) return;
+    this.lastSizzle = now;
+    const ctx = this.ensure();
+    if (!ctx) return;
+    this.playNoise(ctx, 0.07, 2600, 0.035);
+  }
+
+  playFizz() {
+    const now = performance.now();
+    if (now - this.lastFizz < 160) return;
+    this.lastFizz = now;
+    const ctx = this.ensure();
+    if (!ctx) return;
+    this.playNoise(ctx, 0.06, 3800, 0.025);
+  }
+
+  playZap() {
+    const now = performance.now();
+    if (now - this.lastZap < 110) return;
+    this.lastZap = now;
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(640, t);
+    osc.frequency.exponentialRampToValueAtTime(190, t + 0.08);
+    gain.gain.setValueAtTime(0.05, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.095);
+  }
+
+  playNoise(ctx, dur, freq, vol) {
+    const len = Math.max(1, (ctx.sampleRate * dur) | 0);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const filt = ctx.createBiquadFilter();
+    filt.type = 'bandpass';
+    filt.frequency.value = freq;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(vol, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+    src.connect(filt).connect(gain).connect(ctx.destination);
+    src.start();
+  }
+}

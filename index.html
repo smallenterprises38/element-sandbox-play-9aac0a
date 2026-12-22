@@ -1,0 +1,3004 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="data:,">
+<title>Crucible Sandbox — Pixel Element &amp; Metallurgy Sim</title>
+<style>
+/* ============================================================================
+   WARM DARK WORKSHOP THEME — ZERO CYAN / TEAL, ZERO BLINDING GLOW
+   ============================================================================ */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+:root {
+  --bg: #12100e;
+  --panel: #1b1815;
+  --surface: #25211d;
+  --surface-hi: #302a24;
+  --border: #3a332c;
+  --text: #f0e8dc;
+  --muted: #a69a8a;
+  --accent: #e08d38;
+  --accent-bg: #3b2816;
+  --heat: #df6d2e;
+  --cool: #96a2bd;
+  --mix: #d6a44e;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 13px;
+  touch-action: none;
+}
+
+#app {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100dvh;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* ---- TOP BAR ---- */
+#topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.brand {
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.top-actions::-webkit-scrollbar { display: none; }
+
+.top-btn {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.top-btn.active {
+  background: var(--accent-bg);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* ---- CANVAS STAGE ---- */
+#stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: #0e0c0a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+#sim-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+#inspector {
+  position: absolute;
+  top: 6px;
+  left: 8px;
+  background: rgba(20, 17, 14, 0.82);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 3px 7px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text);
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+
+#brush-ring {
+  position: absolute;
+  display: none;
+  border: 1.5px solid var(--accent);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+/* ---- BOTTOM DOCK ---- */
+#dock {
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 5px 6px 6px;
+}
+
+/* One-tap tactile 5-mode bar */
+#mode-bar {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+}
+
+.mode-btn {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 6px 2px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: center;
+  white-space: nowrap;
+}
+.mode-btn.active {
+  background: var(--accent-bg);
+  border-color: var(--accent);
+  color: #f6c48a;
+}
+.mode-btn[data-mode="heat"].active { border-color: var(--heat); color: #f69c64; background: #361e12; }
+.mode-btn[data-mode="mix"].active  { border-color: var(--mix);  color: #edd08c; background: #332714; }
+.mode-btn[data-mode="cool"].active { border-color: var(--cool); color: #d6dce8; background: #222633; }
+
+/* Utility row: Active badge + Brush sizes + Search */
+#util-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#active-badge {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 3px 7px;
+  font-size: 11px;
+  font-weight: 600;
+  max-width: 116px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+#active-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  flex-shrink: 0;
+  border: 1px solid rgba(255,255,255,0.2);
+}
+#active-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#size-group {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.size-btn {
+  background: var(--surface);
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 3px 6px;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.size-btn.active {
+  background: var(--accent-bg);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+#el-search {
+  flex: 1;
+  min-width: 60px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 7px;
+  font-size: 11px;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#el-search:focus { border-color: var(--accent); }
+#el-search::placeholder { color: var(--muted); }
+
+/* Category tabs */
+#cat-tabs {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+#cat-tabs::-webkit-scrollbar { display: none; }
+
+.cat-tab {
+  background: var(--surface);
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 9px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.cat-tab.active {
+  background: var(--accent-bg);
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+/* Element pills strip */
+#el-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-height: 76px;
+  overflow-y: auto;
+  padding-right: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+.el-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 7px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.el-pill.selected {
+  background: var(--accent-bg);
+  border-color: var(--accent);
+  color: #f8d4a4;
+}
+.el-pill .swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  border: 1px solid rgba(255,255,255,0.2);
+  flex-shrink: 0;
+}
+
+/* ---- MODAL (PRESETS) ---- */
+.modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 8, 6, 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+  padding: 14px;
+}
+.modal.hidden { display: none; }
+
+.modal-card {
+  width: 100%;
+  max-width: 400px;
+  max-height: 85dvh;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  font-weight: 700;
+  color: var(--accent);
+}
+#preset-list {
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+}
+.preset-card {
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  color: var(--text);
+  cursor: pointer;
+}
+.preset-card:hover { border-color: var(--accent); }
+.preset-title { font-weight: 700; font-size: 13px; margin-bottom: 2px; }
+.preset-desc { font-size: 11px; color: var(--muted); }
+
+/* ---- COMPACT LANDSCAPE MODE (e.g. 844x390 phone) ---- */
+@media (max-height: 460px) and (orientation: landscape) {
+  #topbar { padding: 3px 8px; }
+  #dock { padding: 3px 6px 4px; gap: 3px; }
+  .mode-btn { padding: 4px 2px; font-size: 10px; }
+  #el-grid {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    max-height: 30px;
+    scrollbar-width: none;
+  }
+  #el-grid::-webkit-scrollbar { display: none; }
+  .cat-tab { padding: 3px 7px; font-size: 10px; }
+  .el-pill { padding: 3px 6px; font-size: 10px; }
+}
+
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="topbar">
+    <div class="brand">CRUCIBLE</div>
+    <div class="top-actions">
+      <button id="btn-play" class="top-btn">Pause</button>
+      <button id="btn-step" class="top-btn">+1</button>
+      <button id="btn-heatview" class="top-btn">Thermal</button>
+      <button id="btn-presets" class="top-btn">Presets</button>
+      <button id="btn-clear" class="top-btn">Clear</button>
+      <button id="btn-sound" class="top-btn">SFX</button>
+    </div>
+  </header>
+
+  <main id="stage">
+    <canvas id="sim-canvas"></canvas>
+    <div id="inspector">Empty · 20°C</div>
+    <div id="brush-ring"></div>
+  </main>
+
+  <section id="dock">
+    <div id="mode-bar">
+      <button class="mode-btn active" data-mode="paint">Paint</button>
+      <button class="mode-btn" data-mode="heat">Heat</button>
+      <button class="mode-btn" data-mode="mix">Move/Mix</button>
+      <button class="mode-btn" data-mode="cool">Cool</button>
+      <button class="mode-btn" data-mode="erase">Erase</button>
+    </div>
+
+    <div id="util-row">
+      <div id="active-badge">
+        <span id="active-swatch"></span>
+        <span id="active-label">Gold</span>
+      </div>
+      <div id="size-group">
+        <button class="size-btn" data-size="1">1</button>
+        <button class="size-btn" data-size="3">3</button>
+        <button class="size-btn active" data-size="6">6</button>
+        <button class="size-btn" data-size="12">12</button>
+        <button class="size-btn" data-size="20">20</button>
+      </div>
+      <input id="el-search" type="search" placeholder="Search 150+..." autocomplete="off">
+    </div>
+
+    <div id="cat-tabs"></div>
+    <div id="el-grid"></div>
+  </section>
+</div>
+
+<div id="preset-modal" class="modal hidden">
+  <div class="modal-card">
+    <div class="modal-head">
+      <span>Scene Presets</span>
+      <button id="btn-close-presets" class="top-btn">Close</button>
+    </div>
+    <div id="preset-list"></div>
+  </div>
+</div>
+
+<script>
+// ============================================================================
+// ELEMENT REGISTRY, NAMED ALLOYS & UNIVERSAL DYNAMIC MIXING ENGINE
+// ============================================================================
+
+const STATE_EMPTY = 0;
+const STATE_SOLID = 1;
+const STATE_POWDER = 2;
+const STATE_LIQUID = 3;
+const STATE_GAS = 4;
+const STATE_MACHINE = 5;
+
+const CATEGORIES = [
+  { id: 'metals',   label: 'Metals' },
+  { id: 'alloys',   label: 'Alloys' },
+  { id: 'earth',    label: 'Earth' },
+  { id: 'liquids',  label: 'Liquids' },
+  { id: 'acids',    label: 'Acids' },
+  { id: 'gases',    label: 'Gases' },
+  { id: 'boom',     label: 'Boom' },
+  { id: 'life',     label: 'Life' },
+  { id: 'machines', label: 'Machines' },
+  { id: 'tools',    label: 'Tools' },
+];
+
+const ELEMENTS = [];      // Indexed by material ID (0..65535)
+const EL = {};            // Name-to-ID map (e.g., EL.GOLD, EL.IRON)
+const BASE_ELEMENT_IDS = [];
+const DYNAMIC_START_ID = 256;
+let nextDynamicId = DYNAMIC_START_ID;
+
+function defEl(key, cfg) {
+  const id = ELEMENTS.length;
+  const el = {
+    id,
+    key,
+    name: cfg.name,
+    short: cfg.short || cfg.name,
+    cat: cfg.cat || 'earth',
+    state: cfg.state ?? STATE_SOLID,
+    color: cfg.color || [160, 150, 140],
+    grain: cfg.grain ?? 14,
+    density: cfg.density ?? 5.0,
+    mp: cfg.mp ?? Infinity,        // Melting point °C
+    bp: cfg.bp ?? Infinity,        // Boiling point °C
+    fp: cfg.fp ?? -Infinity,       // Freezing point °C
+    cond: cfg.cond ?? 0.15,        // Thermal conductivity 0..1
+    elec: cfg.elec ?? 0,           // Electrical conductivity 0..1
+    acidRes: cfg.acidRes ?? 0,     // 0=weak, 1=moderate, 2=strong(aqua regia/HF), 3=immune
+    flammable: cfg.flammable ?? 0, // 0..1
+    burnTemp: cfg.burnTemp ?? 300,
+    radioactive: cfg.radioactive ?? 0,
+    isMetal: !!cfg.isMetal,
+    isAlloy: !!cfg.isAlloy,
+    isAcid: !!cfg.isAcid,
+    isBase: !!cfg.isBase,
+    isOrganic: !!cfg.isOrganic,
+    isExplosive: !!cfg.isExplosive,
+    viscosity: cfg.viscosity ?? 0, // 0=fast liquid, 0.9=tar/honey
+    pattern: cfg.pattern || 0,     // 1=brick, 2=wood, 3=crystal, 4=metal
+    defaultTemp: cfg.defaultTemp ?? 20,
+    meltTo: cfg.meltTo || null,    // Optional target key on melt (e.g. Sand->GLASS)
+    boilTo: cfg.boilTo || null,
+    freezeTo: cfg.freezeTo || null,
+    desc: cfg.desc || '',
+    dynamic: false,
+    recipe: cfg.recipe || null,
+    parents: null,
+  };
+  ELEMENTS.push(el);
+  EL[key] = id;
+  if (id > 0) BASE_ELEMENT_IDS.push(id);
+  return id;
+}
+
+// 0: EMPTY
+defEl('EMPTY', { name: 'Empty', cat: 'tools', state: STATE_EMPTY, color: [18, 16, 14], grain: 0, density: 0, cond: 0.04, desc: 'Air' });
+
+// ==================== METALS (25) ====================
+defEl('IRON',      { name: 'Iron',      cat: 'metals', state: STATE_SOLID,  color: [138, 142, 148], grain: 14, density: 7.9,  mp: 1538, cond: 0.72, elec: 0.70, acidRes: 0, isMetal: true, pattern: 4, desc: 'Strong metal. Melts at 1538°C; alloys with Gold, Coal, Chromium, Nickel.' });
+defEl('GOLD',      { name: 'Gold',      cat: 'metals', state: STATE_SOLID,  color: [232, 188, 58],  grain: 16, density: 19.3, mp: 1064, cond: 0.94, elec: 0.95, acidRes: 2, isMetal: true, pattern: 4, desc: 'Noble dense metal. Melts at 1064°C; only Aqua Regia dissolves it!' });
+defEl('SILVER',    { name: 'Silver',    cat: 'metals', state: STATE_SOLID,  color: [212, 214, 220], grain: 12, density: 10.5, mp: 962,  cond: 0.98, elec: 0.99, acidRes: 1, isMetal: true, pattern: 4, desc: 'Highest conductivity metal. Melts at 962°C; dissolved by Nitric/Aqua Regia.' });
+defEl('COPPER',    { name: 'Copper',    cat: 'metals', state: STATE_SOLID,  color: [198, 114, 68],  grain: 14, density: 8.9,  mp: 1085, cond: 0.96, elec: 0.97, acidRes: 1, isMetal: true, pattern: 4, desc: 'Warm conductor. Melts at 1085°C; forms Bronze with Tin & Brass with Zinc.' });
+defEl('TIN',       { name: 'Tin',       cat: 'metals', state: STATE_SOLID,  color: [176, 178, 182], grain: 12, density: 7.3,  mp: 232,  cond: 0.65, elec: 0.65, acidRes: 0, isMetal: true, pattern: 4, desc: 'Low-melting metal (232°C). Forms Bronze with Copper & Solder with Lead.' });
+defEl('ZINC',      { name: 'Zinc',      cat: 'metals', state: STATE_SOLID,  color: [152, 160, 168], grain: 13, density: 7.1,  mp: 420,  cond: 0.70, elec: 0.68, acidRes: 0, isMetal: true, pattern: 4, desc: 'Melts at 420°C. Forms Brass with Copper; fizzes in acids.' });
+defEl('ALUMINUM',  { name: 'Aluminum',  cat: 'metals', state: STATE_SOLID,  color: [196, 200, 206], grain: 10, density: 2.7,  mp: 660,  cond: 0.86, elec: 0.85, acidRes: 0, isMetal: true, pattern: 4, desc: 'Light silvery metal (660°C). Forms aerospace Ti-Al Alloy with Titanium.' });
+defEl('LEAD',      { name: 'Lead',      cat: 'metals', state: STATE_SOLID,  color: [98, 100, 108],  grain: 12, density: 11.3, mp: 327,  cond: 0.45, elec: 0.50, acidRes: 1, isMetal: true, pattern: 4, desc: 'Heavy soft metal (327°C). Forms low-melt Solder with Tin.' });
+defEl('TITANIUM',  { name: 'Titanium',  cat: 'metals', state: STATE_SOLID,  color: [148, 152, 162], grain: 12, density: 4.5,  mp: 1668, cond: 0.50, elec: 0.55, acidRes: 2, isMetal: true, pattern: 4, desc: 'Ultra-tough metal (1668°C). Resists most acids except Aqua Regia & HF.' });
+defEl('TUNGSTEN',  { name: 'Tungsten',  cat: 'metals', state: STATE_SOLID,  color: [84, 86, 92],    grain: 10, density: 19.3, mp: 3422, cond: 0.75, elec: 0.72, acidRes: 3, isMetal: true, pattern: 4, desc: 'Highest melting point metal (3422°C). Ideal for smelter crucibles!' });
+defEl('NICKEL',    { name: 'Nickel',    cat: 'metals', state: STATE_SOLID,  color: [174, 170, 160], grain: 12, density: 8.9,  mp: 1455, cond: 0.72, elec: 0.72, acidRes: 1, isMetal: true, pattern: 4, desc: 'Corrosion-resistant metal (1455°C). Forms Nichrome & White Gold.' });
+defEl('CHROMIUM',  { name: 'Chromium',  cat: 'metals', state: STATE_SOLID,  color: [204, 208, 214], grain: 10, density: 7.2,  mp: 1907, cond: 0.68, elec: 0.68, acidRes: 2, isMetal: true, pattern: 4, desc: 'Hard lustrous metal (1907°C). Alloys with Steel into Stainless Steel.' });
+defEl('COBALT',    { name: 'Cobalt',    cat: 'metals', state: STATE_SOLID,  color: [108, 118, 146], grain: 14, density: 8.9,  mp: 1495, cond: 0.70, elec: 0.70, acidRes: 1, isMetal: true, pattern: 4, desc: 'Deep steel-slate metal (1495°C). Mixes into superalloys.' });
+defEl('PLATINUM',  { name: 'Platinum',  cat: 'metals', state: STATE_SOLID,  color: [218, 216, 210], grain: 10, density: 21.4, mp: 1768, cond: 0.80, elec: 0.82, acidRes: 2, isMetal: true, pattern: 4, desc: 'Ultra-dense noble metal (1768°C). Only Aqua Regia dissolves it.' });
+defEl('MAGNESIUM', { name: 'Magnesium', cat: 'metals', state: STATE_SOLID,  color: [206, 206, 198], grain: 14, density: 1.7,  mp: 650,  cond: 0.80, elec: 0.80, acidRes: 0, isMetal: true, flammable: 0.7, burnTemp: 470, pattern: 4, desc: 'Light reactive metal. Ignites >470°C with intense white-warm sparks!' });
+defEl('LITHIUM',   { name: 'Lithium',   cat: 'metals', state: STATE_SOLID,  color: [188, 184, 180], grain: 12, density: 0.53, mp: 180,  cond: 0.75, elec: 0.75, acidRes: 0, isMetal: true, flammable: 0.6, burnTemp: 180, desc: 'Ultra-light alkali metal. Reacts furiously with Water!' });
+defEl('SODIUM',    { name: 'Sodium',    cat: 'metals', state: STATE_SOLID,  color: [198, 194, 186], grain: 12, density: 0.97, mp: 98,   cond: 0.82, elec: 0.82, acidRes: 0, isMetal: true, flammable: 0.7, burnTemp: 120, desc: 'Soft alkali metal (98°C). Explodes violently on contact with Water!' });
+defEl('POTASSIUM', { name: 'Potassium', cat: 'metals', state: STATE_SOLID,  color: [182, 176, 186], grain: 14, density: 0.86, mp: 64,   cond: 0.78, elec: 0.78, acidRes: 0, isMetal: true, flammable: 0.8, burnTemp: 90,  desc: 'Hyper-reactive alkali metal (64°C). Massive explosion on Water!' });
+defEl('CALCIUM',   { name: 'Calcium',   cat: 'metals', state: STATE_SOLID,  color: [204, 198, 188], grain: 14, density: 1.55, mp: 842,  cond: 0.65, elec: 0.65, acidRes: 0, isMetal: true, desc: 'Reactive alkaline metal. Fizzes in water releasing Hydrogen + heat.' });
+defEl('URANIUM',   { name: 'Uranium',   cat: 'metals', state: STATE_SOLID,  color: [116, 134, 92],  grain: 16, density: 19.1, mp: 1132, cond: 0.55, elec: 0.55, acidRes: 1, isMetal: true, radioactive: 1, pattern: 4, desc: 'Radioactive heavy metal. Self-heats and radiates warm decay sparks.' });
+defEl('PLUTONIUM', { name: 'Plutonium', cat: 'metals', state: STATE_SOLID,  color: [134, 112, 92],  grain: 18, density: 19.8, mp: 640,  cond: 0.55, elec: 0.55, acidRes: 1, isMetal: true, radioactive: 2, pattern: 4, desc: 'Intensely radioactive! Self-heats past 850°C and melts nearby metals.' });
+defEl('MERCURY',   { name: 'Mercury',   cat: 'metals', state: STATE_LIQUID, color: [186, 192, 200], grain: 8,  density: 13.5, fp: -39, bp: 357, cond: 0.75, elec: 0.85, acidRes: 1, isMetal: true, desc: 'Dense liquid metal. Conducts electricity & forms Amalgams with Gold/Silver!' });
+defEl('BISMUTH',   { name: 'Bismuth',   cat: 'metals', state: STATE_SOLID,  color: [176, 148, 168], grain: 28, density: 9.8,  mp: 271,  cond: 0.35, elec: 0.45, acidRes: 1, isMetal: true, pattern: 3, desc: 'Iridescent crystalline metal with low 271°C melting point.' });
+defEl('GALLIUM',   { name: 'Gallium',   cat: 'metals', state: STATE_SOLID,  color: [184, 190, 202], grain: 10, density: 5.9,  mp: 30,   cond: 0.65, elec: 0.70, acidRes: 0, isMetal: true, pattern: 4, desc: 'Melts at just 30°C — warm water or mild heat turns it liquid!' });
+defEl('RUST',      { name: 'Rust',      cat: 'metals', state: STATE_POWDER, color: [158, 72, 38],   grain: 20, density: 5.2,  mp: 1565, cond: 0.20, elec: 0.05, acidRes: 0, desc: 'Iron oxide powder. Phosphoric Acid restores it back to Iron.' });
+
+// ==================== ALLOYS (14 Pre-selectable + Unlimited Dynamic!) ====================
+defEl('AURIC_IRON',      { name: 'Auric Iron',      short: 'AuricFe', cat: 'alloys', state: STATE_SOLID, color: [198, 166, 98],  grain: 20, density: 13.6, mp: 1240, cond: 0.85, elec: 0.84, acidRes: 2, isMetal: true, isAlloy: true, pattern: 4, recipe: 'Gold + Iron', desc: 'Shimmering gold-flecked steel forged from molten Gold + Iron.' });
+defEl('BRONZE',          { name: 'Bronze',          cat: 'alloys', state: STATE_SOLID, color: [186, 134, 72],  grain: 15, density: 8.8,  mp: 950,  cond: 0.80, elec: 0.78, acidRes: 1, isMetal: true, isAlloy: true, pattern: 4, recipe: 'Copper + Tin', desc: 'Classic warm antique alloy of Copper + Tin.' });
+defEl('BRASS',           { name: 'Brass',           cat: 'alloys', state: STATE_SOLID, color: [216, 184, 82],  grain: 14, density: 8.5,  mp: 930,  cond: 0.82, elec: 0.80, acidRes: 1, isMetal: true, isAlloy: true, pattern: 4, recipe: 'Copper + Zinc', desc: 'Bright golden-yellow alloy of Copper + Zinc.' });
+defEl('STEEL',           { name: 'Steel',           cat: 'alloys', state: STATE_SOLID, color: [112, 116, 124], grain: 12, density: 7.85, mp: 1450, cond: 0.65, elec: 0.65, acidRes: 1, isMetal: true, isAlloy: true, pattern: 4, recipe: 'Iron + Coal', desc: 'Hardened carbon steel forged from molten Iron + Coal/Charcoal.' });
+defEl('STAINLESS_STEEL', { name: 'Stainless Steel', short: 'Stainless', cat: 'alloys', state: STATE_SOLID, color: [188, 194, 200], grain: 10, density: 7.9, mp: 1510, cond: 0.62, elec: 0.62, acidRes: 2, isMetal: true, isAlloy: true, pattern: 4, recipe: 'Steel + Chromium', desc: 'Acid-resistant lustrous alloy of Steel + Chromium.' });
+defEl('ROSE_GOLD',       { name: 'Rose Gold',       cat: 'alloys', state: STATE_SOLID, color: [224, 152, 128], grain: 14, density: 15.2, mp: 1020, cond: 0.92, elec: 0.92, acidRes: 2, isMetal: true, isAlloy: true, pattern: 4, recipe: 'Gold + Copper', desc: 'Warm rosy precious alloy of Gold + Copper.' });
+defEl('ELECTRUM',        { name: 'Electrum',        cat: 'alloys', state: STATE_SOLID, color: [232, 214, 146], grain: 14, density: 14.8, mp: 990,  cond: 0.96, elec: 0.96, acidRes: 2, isMetal: true, isAlloy: true, pattern: 4, recipe: 'Gold + Silver', desc: 'Pale champagne gold alloy of Gold + Silver.' });
+defEl('WHITE_GOLD',      { name: 'White Gold',      cat: 'alloys', state: STATE_SOLID, color: [226, 222, 208], grain: 12, density: 16.0, mp: 1140, cond: 0.88, elec: 0.88, acidRes: 2, isMetal: true, isAlloy: true, pattern: 4, recipe: 'Gold + Nickel', desc: 'Lustrous pale alloy of Gold + Nickel or Platinum.' });
+defEl('SOLDER',          { name: 'Solder',          cat: 'alloys', state: STATE_SOLID, color: [152, 156, 162], grain: 10, density: 8.8,  mp: 183,  cond: 0.60, elec: 0.65, acidRes: 0, isMetal: true, isAlloy: true, pattern: 4, recipe: 'Lead + Tin', desc: 'Ultra-low melting alloy (183°C) of Lead + Tin.' });
+defEl('PEWTER',          { name: 'Pewter',          cat: 'alloys', state: STATE_SOLID, color: [148, 150, 154], grain: 12, density: 7.4,  mp: 240,  cond: 0.60, elec: 0.60, acidRes: 0, isMetal: true, isAlloy: true, pattern: 4, recipe: 'Tin + Bismuth', desc: 'Matte silver-grey alloy of Tin + Bismuth/Lead.' });
+defEl('NICHROME',        { name: 'Nichrome',        cat: 'alloys', state: STATE_SOLID, color: [140, 134, 130], grain: 12, density: 8.4,  mp: 1400, cond: 0.50, elec: 0.60, acidRes: 2, isMetal: true, isAlloy: true, pattern: 4, recipe: 'Nickel + Chromium', desc: 'Heating-element wire! Gets red-hot when Electricity flows through it.' });
+defEl('TI_AL_ALLOY',     { name: 'Ti-Al Alloy',     cat: 'alloys', state: STATE_SOLID, color: [176, 180, 190], grain: 12, density: 3.9,  mp: 1480, cond: 0.68, elec: 0.68, acidRes: 2, isMetal: true, isAlloy: true, pattern: 4, recipe: 'Titanium + Aluminum', desc: 'Lightweight aerospace superalloy of Titanium + Aluminum.' });
+defEl('GOLD_AMALGAM',    { name: 'Gold Amalgam',    short: 'Au-Hg', cat: 'alloys', state: STATE_SOLID, color: [216, 198, 138], grain: 14, density: 16.0, mp: 120, cond: 0.82, elec: 0.85, acidRes: 1, isMetal: true, isAlloy: true, recipe: 'Mercury + Gold', desc: 'Soft silvery-gold amalgam formed when Mercury touches Gold.' });
+defEl('SILVER_AMALGAM',  { name: 'Silver Amalgam',  short: 'Ag-Hg', cat: 'alloys', state: STATE_SOLID, color: [198, 202, 208], grain: 12, density: 11.8, mp: 110, cond: 0.85, elec: 0.88, acidRes: 1, isMetal: true, isAlloy: true, recipe: 'Mercury + Silver', desc: 'Metallic amalgam formed when Mercury touches Silver.' });
+
+// ==================== EARTH & MINERALS (31) ====================
+defEl('SAND',            { name: 'Sand',            cat: 'earth', state: STATE_POWDER, color: [214, 186, 128], grain: 22, density: 2.6,  mp: 1100, cond: 0.14, meltTo: 'GLASS', desc: 'Classic granular sand. Melts >1100°C into Glass.' });
+defEl('RED_SAND',        { name: 'Red Sand',        cat: 'earth', state: STATE_POWDER, color: [194, 108, 68],  grain: 22, density: 2.65, mp: 1100, cond: 0.14, meltTo: 'GLASS', desc: 'Iron-rich desert sand. Melts into Glass at high heat.' });
+defEl('SOIL',            { name: 'Soil',            cat: 'earth', state: STATE_POWDER, color: [108, 76, 48],   grain: 22, density: 1.9,  cond: 0.12, desc: 'Fertile dirt. Absorbs Water to become Mud where Seeds sprout.' });
+defEl('MUD',             { name: 'Mud',             cat: 'earth', state: STATE_POWDER, color: [78, 54, 36],    grain: 18, density: 2.1,  cond: 0.18, desc: 'Wet fertile soil. Sprouts Seeds into branching trees! Dries >110°C.' });
+defEl('CLAY',            { name: 'Clay',            cat: 'earth', state: STATE_POWDER, color: [164, 118, 92],  grain: 14, density: 2.2,  cond: 0.15, desc: 'Soft mineral earth. Bakes into solid Brick above 600°C!' });
+defEl('BRICK',           { name: 'Brick',           cat: 'earth', state: STATE_SOLID,  color: [166, 76, 56],   grain: 14, density: 2.4,  mp: 1550, cond: 0.12, acidRes: 1, pattern: 1, desc: 'Baked masonry solid with brick-bond texture.' });
+defEl('GRAVEL',          { name: 'Gravel',          cat: 'earth', state: STATE_POWDER, color: [132, 128, 122], grain: 28, density: 2.8,  mp: 1300, cond: 0.16, meltTo: 'LAVA', desc: 'Coarse rocky rubble.' });
+defEl('STONE',           { name: 'Stone',           cat: 'earth', state: STATE_SOLID,  color: [122, 118, 114], grain: 18, density: 2.7,  mp: 1300, cond: 0.18, meltTo: 'LAVA', desc: 'Sturdy rock. Melts into Lava >1300°C.' });
+defEl('GRANITE',         { name: 'Granite',         cat: 'earth', state: STATE_SOLID,  color: [142, 132, 126], grain: 28, density: 2.75, mp: 1260, cond: 0.18, acidRes: 1, meltTo: 'LAVA', desc: 'Speckled igneous stone.' });
+defEl('BASALT',          { name: 'Basalt',          cat: 'earth', state: STATE_SOLID,  color: [68, 66, 68],    grain: 16, density: 2.9,  mp: 1200, cond: 0.18, acidRes: 1, meltTo: 'LAVA', desc: 'Dark volcanic rock formed from cooling Lava.' });
+defEl('OBSIDIAN',        { name: 'Obsidian',        cat: 'earth', state: STATE_SOLID,  color: [44, 38, 52],    grain: 12, density: 2.6,  mp: 1350, cond: 0.15, acidRes: 2, meltTo: 'LAVA', desc: 'Ultra-hard volcanic glass from rapid Lava quenching.' });
+defEl('LIMESTONE',       { name: 'Limestone',       cat: 'earth', state: STATE_SOLID,  color: [198, 190, 168], grain: 16, density: 2.5,  mp: 1300, cond: 0.15, desc: 'Sedimentary rock. Fizzes violently in acids releasing CO2!' });
+defEl('CHALK',           { name: 'Chalk',           cat: 'earth', state: STATE_POWDER, color: [228, 224, 214], grain: 12, density: 2.0,  cond: 0.10, desc: 'Soft white carbonate powder. Fizzes in acids into CO2.' });
+defEl('MARBLE',          { name: 'Marble',          cat: 'earth', state: STATE_SOLID,  color: [218, 214, 206], grain: 20, density: 2.7,  mp: 1340, cond: 0.18, desc: 'Veined metamorphic stone. Slowly reacts with strong acids.' });
+defEl('QUARTZ',          { name: 'Quartz',          cat: 'earth', state: STATE_SOLID,  color: [224, 218, 210], grain: 16, density: 2.65, mp: 1450, cond: 0.22, acidRes: 2, meltTo: 'GLASS', pattern: 3, desc: 'Hard crystal mineral. Melts into Glass; dissolved by HF Acid.' });
+defEl('CRYSTAL',         { name: 'Crystal',         cat: 'earth', state: STATE_SOLID,  color: [186, 134, 178], grain: 24, density: 2.6,  mp: 1400, cond: 0.22, acidRes: 2, meltTo: 'GLASS', pattern: 3, desc: 'Faceted warm mineral crystal. Slowly grows in Salt Water!' });
+defEl('COAL',            { name: 'Coal',            cat: 'earth', state: STATE_SOLID,  color: [46, 44, 42],    grain: 14, density: 1.5,  cond: 0.12, flammable: 0.55, burnTemp: 380, desc: 'Burns long & hot. Alloys with molten Iron into Steel!' });
+defEl('CHARCOAL',        { name: 'Charcoal',        cat: 'earth', state: STATE_POWDER, color: [54, 50, 48],    grain: 16, density: 1.2,  cond: 0.10, flammable: 0.70, burnTemp: 320, desc: 'Hot-burning carbon powder. Also turns molten Iron into Steel!' });
+defEl('SULFUR',          { name: 'Sulfur',          cat: 'earth', state: STATE_POWDER, color: [224, 206, 62],  grain: 16, density: 2.0,  mp: 115, cond: 0.12, flammable: 0.75, burnTemp: 230, desc: 'Yellow mineral. Melts at 115°C & burns into hot flames + Acid Gas.' });
+defEl('SALT',            { name: 'Salt',            cat: 'earth', state: STATE_POWDER, color: [236, 232, 226], grain: 10, density: 2.1,  mp: 801, cond: 0.16, desc: 'Dissolves in Water to create conductive Salt Water.' });
+defEl('CONCRETE_POWDER', { name: 'Concrete Pwdr',   short: 'Cement', cat: 'earth', state: STATE_POWDER, color: [168, 166, 158], grain: 14, density: 2.3, cond: 0.12, desc: 'Dry cement powder. Cures into solid Concrete on touching Water!' });
+defEl('CONCRETE',        { name: 'Concrete',        cat: 'earth', state: STATE_SOLID,  color: [142, 140, 136], grain: 14, density: 2.5,  mp: 1500, cond: 0.16, acidRes: 1, desc: 'Cured hard structural rock.' });
+defEl('GLASS',           { name: 'Glass',           cat: 'earth', state: STATE_SOLID,  color: [194, 204, 210], grain: 8,  density: 2.5,  mp: 1100, cond: 0.14, acidRes: 2, desc: 'Resists HCl, H2SO4 & Aqua Regia! Dissolved by HF Acid. Melts >1100°C.' });
+defEl('ASH',             { name: 'Ash',             cat: 'earth', state: STATE_POWDER, color: [112, 108, 104], grain: 16, density: 0.9,  cond: 0.08, desc: 'Fine powdery residue from burned organics.' });
+defEl('SLAG',            { name: 'Slag',            cat: 'earth', state: STATE_POWDER, color: [88, 80, 74],    grain: 20, density: 3.1,  mp: 1250, cond: 0.15, meltTo: 'LAVA', desc: 'Smelting byproduct crust.' });
+defEl('LAVA',            { name: 'Lava',            cat: 'earth', state: STATE_LIQUID, color: [238, 102, 28],  grain: 20, density: 3.1,  fp: 750, cond: 0.35, viscosity: 0.45, defaultTemp: 1250, freezeTo: 'BASALT', desc: 'Molten rock (~1250°C). Cools into Basalt/Obsidian; boils Water.' });
+defEl('MAGMA',           { name: 'Magma',           cat: 'earth', state: STATE_LIQUID, color: [252, 154, 42],  grain: 20, density: 3.2,  fp: 950, cond: 0.45, viscosity: 0.30, defaultTemp: 1850, freezeTo: 'OBSIDIAN', desc: 'Superheated ~1850°C volcanic fluid. Melts Iron & Stone!' });
+defEl('ICE',             { name: 'Ice',             cat: 'earth', state: STATE_SOLID,  color: [176, 194, 218], grain: 12, density: 0.92, mp: 1, cond: 0.25, defaultTemp: -15, meltTo: 'WATER', desc: 'Frozen water (-15°C). Melts into Water above 1°C.' });
+defEl('SNOW',            { name: 'Snow',            cat: 'earth', state: STATE_POWDER, color: [234, 238, 244], grain: 10, density: 0.4,  mp: 2, cond: 0.12, defaultTemp: -8, meltTo: 'WATER', desc: 'Light drifting snow. Melts into Water above 2°C.' });
+defEl('DRY_ICE',         { name: 'Dry Ice',         cat: 'earth', state: STATE_SOLID,  color: [212, 216, 226], grain: 10, density: 1.56, cond: 0.20, defaultTemp: -80, desc: 'Solid CO2 (-80°C). Sublimates straight into heavy CO2 gas!' });
+defEl('PERMAFROST',      { name: 'Permafrost',      cat: 'earth', state: STATE_SOLID,  color: [114, 118, 128], grain: 16, density: 2.0,  mp: 2, cond: 0.20, defaultTemp: -18, meltTo: 'MUD', desc: 'Frozen ground. Thaws into Mud when warmed.' });
+
+// ==================== LIQUIDS (18) ====================
+defEl('WATER',           { name: 'Water',           cat: 'liquids', state: STATE_LIQUID, color: [68, 118, 178],  grain: 10, density: 1.0,  fp: 0,   bp: 100, cond: 0.30, elec: 0.35, freezeTo: 'ICE', boilTo: 'STEAM', desc: 'Flows smoothly, extinguishes Fire, boils >100°C, freezes <0°C.' });
+defEl('SALT_WATER',      { name: 'Salt Water',      cat: 'liquids', state: STATE_LIQUID, color: [78, 130, 174],  grain: 10, density: 1.08, fp: -15, bp: 105, cond: 0.32, elec: 0.72, freezeTo: 'ICE', boilTo: 'STEAM', desc: 'Conductive brine. Freezes at -15°C; leaves Salt when boiled.' });
+defEl('HEAVY_WATER',     { name: 'Heavy Water',     cat: 'liquids', state: STATE_LIQUID, color: [64, 96, 152],   grain: 10, density: 1.15, fp: 4,   bp: 102, cond: 0.40, elec: 0.30, freezeTo: 'ICE', boilTo: 'STEAM', desc: 'Dense deuterium water. Moderates & cools Uranium/Plutonium!' });
+defEl('OIL',             { name: 'Oil',             cat: 'liquids', state: STATE_LIQUID, color: [72, 58, 42],    grain: 10, density: 0.82, bp: 310, cond: 0.14, flammable: 0.65, burnTemp: 240, viscosity: 0.15, desc: 'Floats on Water. Burns steadily with thick dark Smoke.' });
+defEl('CRUDE_OIL',       { name: 'Crude Oil',       cat: 'liquids', state: STATE_LIQUID, color: [42, 36, 32],    grain: 10, density: 0.88, bp: 340, cond: 0.14, flammable: 0.60, burnTemp: 260, viscosity: 0.35, desc: 'Heavy dark petroleum. Burns long with heavy soot.' });
+defEl('PETROL',          { name: 'Petrol',          cat: 'liquids', state: STATE_LIQUID, color: [204, 168, 76],  grain: 8,  density: 0.72, bp: 95,  cond: 0.15, flammable: 0.95, burnTemp: 130, desc: 'Ultra-volatile fuel. Floats on water & flashes into roaring Fire!' });
+defEl('DIESEL',          { name: 'Diesel',          cat: 'liquids', state: STATE_LIQUID, color: [168, 134, 66],  grain: 8,  density: 0.84, bp: 260, cond: 0.15, flammable: 0.75, burnTemp: 210, viscosity: 0.12, desc: 'Dense sustained-burn fuel oil.' });
+defEl('TAR',             { name: 'Tar',             cat: 'liquids', state: STATE_LIQUID, color: [34, 30, 28],    grain: 8,  density: 1.15, cond: 0.10, flammable: 0.45, burnTemp: 320, viscosity: 0.85, desc: 'Thick sticky viscous fuel.' });
+defEl('ALCOHOL',         { name: 'Alcohol',         cat: 'liquids', state: STATE_LIQUID, color: [198, 188, 174], grain: 6,  density: 0.79, bp: 78,  cond: 0.18, flammable: 0.92, burnTemp: 140, desc: 'Clean-burning volatile solvent.' });
+defEl('NAPALM',          { name: 'Napalm',          cat: 'liquids', state: STATE_LIQUID, color: [194, 96, 44],   grain: 12, density: 0.90, cond: 0.14, flammable: 0.90, burnTemp: 150, viscosity: 0.65, desc: 'Sticky burning gel that clings and burns intensely!' });
+defEl('NITROGLYCERIN',   { name: 'Nitroglycerin',   short: 'Nitro', cat: 'liquids', state: STATE_LIQUID, color: [216, 198, 146], grain: 8, density: 1.6, cond: 0.16, isExplosive: true, flammable: 0.9, burnTemp: 90, desc: 'Hyper-sensitive liquid explosive! Detonates from heat, spark, or shock.' });
+defEl('SLIME',           { name: 'Slime',           cat: 'liquids', state: STATE_LIQUID, color: [118, 168, 72],  grain: 14, density: 1.12, cond: 0.14, viscosity: 0.70, desc: 'Viscous bouncy organic goo.' });
+defEl('HONEY',           { name: 'Honey',           cat: 'liquids', state: STATE_LIQUID, color: [218, 152, 42],  grain: 10, density: 1.42, cond: 0.14, viscosity: 0.80, desc: 'Thick golden syrup. Attracts Ants; caramelizes at >180°C.' });
+defEl('WAX',             { name: 'Wax',             cat: 'liquids', state: STATE_SOLID,  color: [228, 214, 182], grain: 10, density: 0.93, mp: 62, cond: 0.10, flammable: 0.35, burnTemp: 280, viscosity: 0.35, desc: 'Solid at room temp; melts at 62°C and solidifies when cooled.' });
+defEl('LIQUID_N2',       { name: 'Liquid N2',       cat: 'liquids', state: STATE_LIQUID, color: [164, 178, 206], grain: 10, density: 0.81, bp: -165, cond: 0.45, defaultTemp: -196, boilTo: 'STEAM', desc: 'Cryogenic -196°C liquid! Instantly freezes Water & quenches Lava.' });
+defEl('LIQUID_O2',       { name: 'Liquid O2',       cat: 'liquids', state: STATE_LIQUID, color: [132, 156, 202], grain: 10, density: 1.14, bp: -155, cond: 0.40, defaultTemp: -183, boilTo: 'OXYGEN', desc: 'Cryogenic -183°C oxidizer. Supercharges Fire & Fuel into huge blasts!' });
+defEl('LIQUID_H2',       { name: 'Liquid H2',       cat: 'liquids', state: STATE_LIQUID, color: [192, 184, 210], grain: 10, density: 0.35, bp: -220, cond: 0.35, defaultTemp: -253, boilTo: 'HYDROGEN', flammable: 1.0, burnTemp: -100, desc: 'Cryogenic -253°C rocket fuel. Flashes into huge Hydrogen fireball!' });
+defEl('BLEACH',          { name: 'Bleach',          cat: 'liquids', state: STATE_LIQUID, color: [224, 222, 198], grain: 8,  density: 1.11, cond: 0.25, desc: 'Strong oxidizer. Destroys Virus & Mold; mixes with Ammonia -> Chlorine!' });
+defEl('PEROXIDE',        { name: 'Peroxide',        cat: 'liquids', state: STATE_LIQUID, color: [196, 206, 220], grain: 8,  density: 1.45, cond: 0.25, desc: 'Hydrogen Peroxide. Decomposes into Oxygen + Steam on metals/heat!' });
+defEl('SOAP_FOAM',       { name: 'Soap Foam',       cat: 'liquids', state: STATE_LIQUID, color: [232, 228, 224], grain: 14, density: 0.45, cond: 0.10, viscosity: 0.55, desc: 'Bubbly light foam that floats on water and smothers fire.' });
+
+// ==================== ACIDS & BASES (8) ====================
+defEl('HCL_ACID',        { name: 'HCl Acid',        cat: 'acids', state: STATE_LIQUID, color: [164, 194, 72],  grain: 12, density: 1.18, cond: 0.25, elec: 0.60, isAcid: true, desc: 'Hydrochloric Acid. Dissolves Iron, Zinc, Aluminum, Limestone & Wood.' });
+defEl('SULFURIC_ACID',   { name: 'Sulfuric Acid',   short: 'H2SO4', cat: 'acids', state: STATE_LIQUID, color: [188, 178, 62], grain: 12, density: 1.84, cond: 0.28, elec: 0.65, isAcid: true, viscosity: 0.20, desc: 'Dense strong acid! Chars Wood/Sugar/Plant into Coal & eats metals.' });
+defEl('NITRIC_ACID',     { name: 'Nitric Acid',     short: 'HNO3', cat: 'acids', state: STATE_LIQUID, color: [212, 162, 68], grain: 12, density: 1.51, cond: 0.25, elec: 0.60, isAcid: true, desc: 'Dissolves Copper, Silver & Iron with fuming Acid Gas.' });
+defEl('AQUA_REGIA',      { name: 'Aqua Regia',      cat: 'acids', state: STATE_LIQUID, color: [228, 118, 42],  grain: 14, density: 1.40, cond: 0.28, elec: 0.65, isAcid: true, desc: 'Royal amber acid! The ONLY acid that dissolves Gold, Platinum & Titanium!' });
+defEl('HF_ACID',         { name: 'HF Acid',         cat: 'acids', state: STATE_LIQUID, color: [174, 184, 146], grain: 10, density: 1.15, cond: 0.25, elec: 0.55, isAcid: true, desc: 'Hydrofluoric Acid! Dissolves Glass, Quartz, Sand & Crystal!' });
+defEl('PHOSPHORIC',      { name: 'Phosphoric',      cat: 'acids', state: STATE_LIQUID, color: [192, 186, 152], grain: 10, density: 1.68, cond: 0.22, elec: 0.50, isAcid: true, viscosity: 0.25, desc: 'Rust converter! Turns Rust back into clean Iron & etches Limestone.' });
+defEl('LYE',             { name: 'Lye (NaOH)',      short: 'Lye', cat: 'acids', state: STATE_LIQUID, color: [196, 174, 206], grain: 10, density: 1.52, cond: 0.28, elec: 0.70, isBase: true, desc: 'Strong alkali base. Neutralizes ANY acid into Salt + Water + Steam!' });
+defEl('BAKING_SODA',     { name: 'Baking Soda',     short: 'B.Soda', cat: 'acids', state: STATE_POWDER, color: [238, 234, 224], grain: 10, density: 2.2, cond: 0.12, isBase: true, desc: 'Powder base. Fizzes violently with any acid into CO2 + Salt + Water!' });
+
+// ==================== GASES (14) ====================
+defEl('FIRE',            { name: 'Fire',            cat: 'gases', state: STATE_GAS, color: [248, 142, 34],  grain: 26, density: -0.6, cond: 0.35, defaultTemp: 820, desc: 'Rising warm flames. Heats & ignites flammables.' });
+defEl('PLASMA',          { name: 'Plasma',          cat: 'gases', state: STATE_GAS, color: [246, 214, 152], grain: 30, density: -0.9, cond: 0.65, elec: 0.95, defaultTemp: 3800, desc: '3800°C superheated ionized gas! Melts even Tungsten.' });
+defEl('STEAM',           { name: 'Steam',           cat: 'gases', state: STATE_GAS, color: [204, 208, 214], grain: 14, density: -0.5, cond: 0.20, defaultTemp: 120, desc: 'Hot rising vapor. Condenses back into Water when cooled.' });
+defEl('SMOKE',           { name: 'Smoke',           cat: 'gases', state: STATE_GAS, color: [76, 72, 68],    grain: 14, density: -0.35, cond: 0.10, defaultTemp: 85, desc: 'Rising dark soot from combustion.' });
+defEl('METHANE',         { name: 'Methane',         cat: 'gases', state: STATE_GAS, color: [164, 158, 126], grain: 12, density: -0.45, cond: 0.12, flammable: 0.95, burnTemp: 250, desc: 'Flammable rising gas. Explodes when sparked or heated.' });
+defEl('HYDROGEN',        { name: 'Hydrogen',        cat: 'gases', state: STATE_GAS, color: [206, 178, 188], grain: 12, density: -0.95, cond: 0.18, flammable: 1.0, burnTemp: 200, desc: 'Super-light explosive gas! Flashes violently on spark.' });
+defEl('OXYGEN',          { name: 'Oxygen',          cat: 'gases', state: STATE_GAS, color: [152, 168, 198], grain: 10, density: -0.15, cond: 0.15, desc: 'Oxidizer gas. Supercharges Fire & explosions.' });
+defEl('CO2',             { name: 'CO2',             cat: 'gases', state: STATE_GAS, color: [118, 118, 124], grain: 10, density: 0.25,  cond: 0.10, desc: 'Heavy sinking gas that smothers Fire!' });
+defEl('CHLORINE',        { name: 'Chlorine',        cat: 'gases', state: STATE_GAS, color: [176, 192, 98],  grain: 14, density: 0.28,  cond: 0.12, desc: 'Heavy toxic gas. Kills Plants/Virus/Bugs & corrodes metals.' });
+defEl('ACID_GAS',        { name: 'Acid Gas',        cat: 'gases', state: STATE_GAS, color: [186, 198, 108], grain: 14, density: -0.30, cond: 0.15, isAcid: true, desc: 'Rising corrosive fumes that etch stone & metal from above.' });
+defEl('AMMONIA',         { name: 'Ammonia',         cat: 'gases', state: STATE_GAS, color: [182, 196, 178], grain: 10, density: -0.55, cond: 0.12, isBase: true, desc: 'Pungent rising gas. Reacts with Bleach into Chlorine!' });
+defEl('PROPANE',         { name: 'Propane',         cat: 'gases', state: STATE_GAS, color: [178, 148, 126], grain: 12, density: 0.20,  cond: 0.12, flammable: 0.95, burnTemp: 220, desc: 'Heavy flammable gas that pools low and ignites dramatically.' });
+defEl('HELIUM',          { name: 'Helium',          cat: 'gases', state: STATE_GAS, color: [216, 206, 198], grain: 8,  density: -1.0,  cond: 0.16, desc: 'Ultra-light inert gas that rises super fast.' });
+defEl('CLOUD',           { name: 'Cloud',           cat: 'gases', state: STATE_GAS, color: [218, 216, 212], grain: 16, density: -0.70, cond: 0.10, desc: 'Drifts overhead and rains Water (or Snow when cold).' });
+
+// ==================== EXPLOSIVES & PYRO (11) ====================
+defEl('GUNPOWDER',       { name: 'Gunpowder',       cat: 'boom', state: STATE_POWDER, color: [66, 64, 62],    grain: 16, density: 1.7, cond: 0.12, isExplosive: true, flammable: 0.95, burnTemp: 190, desc: 'Explosive powder! Instant chain detonation from fire or spark.' });
+defEl('BLACK_POWDER',    { name: 'Black Powder',    short: 'BlkPwdr', cat: 'boom', state: STATE_POWDER, color: [52, 50, 48], grain: 18, density: 1.8, cond: 0.12, isExplosive: true, flammable: 0.90, burnTemp: 210, desc: 'Coarse smoky explosive powder.' });
+defEl('TNT',             { name: 'TNT',             cat: 'boom', state: STATE_SOLID,  color: [188, 62, 48],   grain: 14, density: 1.65, cond: 0.10, isExplosive: true, flammable: 0.85, burnTemp: 240, pattern: 1, desc: 'Heavy explosive block! Big blast radius & flying sparks.' });
+defEl('C4',              { name: 'C4',              cat: 'boom', state: STATE_SOLID,  color: [198, 190, 156], grain: 10, density: 1.6,  cond: 0.10, isExplosive: true, flammable: 0, desc: 'Stable plastic explosive! Detonates ONLY from Electricity or huge blast.' });
+defEl('THERMITE',        { name: 'Thermite',        cat: 'boom', state: STATE_POWDER, color: [134, 68, 56],   grain: 20, density: 4.2,  cond: 0.25, flammable: 0.60, burnTemp: 420, desc: 'Burns at 2400°C! Melts straight through Steel, Iron, Stone & Glass.' });
+defEl('FUSE',            { name: 'Fuse',            cat: 'boom', state: STATE_SOLID,  color: [164, 136, 94],  grain: 12, density: 1.4,  cond: 0.12, flammable: 0.80, burnTemp: 180, desc: 'Burns cleanly at steady speed along a line to trigger explosives.' });
+defEl('SPARKLER',        { name: 'Sparkler',        cat: 'boom', state: STATE_SOLID,  color: [154, 146, 136], grain: 16, density: 2.2,  cond: 0.25, flammable: 0.70, burnTemp: 260, desc: 'Slow-burning pyrotechnic stick that showers warm golden sparks.' });
+defEl('FIREWORK',        { name: 'Firework',        cat: 'boom', state: STATE_POWDER, color: [196, 86, 68],   grain: 16, density: 1.5,  cond: 0.12, flammable: 0.85, burnTemp: 180, desc: 'Launches skyward when lit and bursts into warm pixel sparks!' });
+defEl('FLASH_POWDER',    { name: 'Flash Powder',    short: 'Flash', cat: 'boom', state: STATE_POWDER, color: [208, 202, 188], grain: 14, density: 1.9, cond: 0.18, isExplosive: true, flammable: 1.0, burnTemp: 160, desc: 'Ultra-fast pyrotechnic detonation powder.' });
+defEl('NAPALM_BOMB',     { name: 'Napalm Bomb',     short: 'N-Bomb', cat: 'boom', state: STATE_SOLID, color: [172, 74, 38], grain: 14, density: 1.8, cond: 0.14, isExplosive: true, flammable: 0.85, burnTemp: 220, desc: 'Explodes into spraying burning Napalm droplets!' });
+defEl('ANTIMATTER',      { name: 'Antimatter',      short: 'Anti-M', cat: 'boom', state: STATE_POWDER, color: [196, 92, 168], grain: 26, density: 2.0, cond: 0.10, desc: 'Annihilates ANY non-Wall pixel it touches in a crisp kinetic burst!' });
+
+// ==================== LIFE & ORGANIC (16) ====================
+defEl('WOOD',            { name: 'Wood',            cat: 'life', state: STATE_SOLID,  color: [128, 86, 52],   grain: 16, density: 0.7,  cond: 0.08, flammable: 0.55, burnTemp: 270, isOrganic: true, pattern: 2, desc: 'Textured timber. Burns into Charcoal & Ash.' });
+defEl('BAMBOO',          { name: 'Bamboo',          cat: 'life', state: STATE_SOLID,  color: [132, 152, 74],  grain: 14, density: 0.65, cond: 0.08, flammable: 0.65, burnTemp: 240, isOrganic: true, pattern: 2, desc: 'Fast-growing segmented plant stalk. Burns crisp.' });
+defEl('PLANT',           { name: 'Plant',           cat: 'life', state: STATE_SOLID,  color: [74, 146, 58],   grain: 18, density: 0.6,  cond: 0.10, flammable: 0.75, burnTemp: 190, isOrganic: true, desc: 'Organic greenery. Grows organically when touching Water.' });
+defEl('VINE',            { name: 'Vine',            cat: 'life', state: STATE_SOLID,  color: [62, 128, 52],   grain: 16, density: 0.6,  cond: 0.10, flammable: 0.75, burnTemp: 190, isOrganic: true, desc: 'Trailing vine that climbs & drapes downward near Water.' });
+defEl('SEED',            { name: 'Seed',            cat: 'life', state: STATE_POWDER, color: [188, 164, 96],  grain: 14, density: 1.1,  cond: 0.10, flammable: 0.70, burnTemp: 200, isOrganic: true, desc: 'Falls onto Soil/Mud; when wet, sprouts into a branching tree!' });
+defEl('GRASS',           { name: 'Grass',           cat: 'life', state: STATE_SOLID,  color: [98, 162, 64],   grain: 18, density: 0.5,  cond: 0.10, flammable: 0.80, burnTemp: 180, isOrganic: true, desc: 'Spreads across top of Soil & Mud.' });
+defEl('MOSS',            { name: 'Moss',            cat: 'life', state: STATE_SOLID,  color: [86, 124, 58],   grain: 18, density: 0.6,  cond: 0.10, flammable: 0.50, burnTemp: 210, isOrganic: true, desc: 'Spreads slowly over damp Stone, Brick & Wood.' });
+defEl('FLOWER',          { name: 'Flower',          cat: 'life', state: STATE_SOLID,  color: [224, 118, 96],  grain: 28, density: 0.5,  cond: 0.10, flammable: 0.80, burnTemp: 170, isOrganic: true, desc: 'Warm colorful blossoms that grow atop Plant & Grass.' });
+defEl('FUNGUS',          { name: 'Fungus',          cat: 'life', state: STATE_SOLID,  color: [168, 134, 98],  grain: 18, density: 0.7,  cond: 0.10, flammable: 0.50, burnTemp: 220, isOrganic: true, desc: 'Spreads over damp Wood, Soil & organics.' });
+defEl('MOLD',            { name: 'Mold',            cat: 'life', state: STATE_SOLID,  color: [112, 132, 92],  grain: 16, density: 0.6,  cond: 0.10, flammable: 0.55, burnTemp: 200, isOrganic: true, desc: 'Spreads over damp organics, Honey & Flesh. Killed by Bleach.' });
+defEl('VIRUS',           { name: 'Virus',           cat: 'life', state: STATE_POWDER, color: [162, 68, 126],  grain: 20, density: 1.0,  cond: 0.10, flammable: 0.80, burnTemp: 120, isOrganic: true, desc: 'Infects organics, Soil & Slime! Killed by Fire, Liquid N2 & Bleach.' });
+defEl('TERMITE',         { name: 'Termite',         cat: 'life', state: STATE_POWDER, color: [184, 126, 72],  grain: 16, density: 1.1,  cond: 0.10, flammable: 0.80, burnTemp: 110, isOrganic: true, desc: 'Tiny pixel bugs that crawl & tunnel through Wood, Bamboo & Soil!' });
+defEl('ANT',             { name: 'Ant',             cat: 'life', state: STATE_POWDER, color: [88, 52, 38],    grain: 14, density: 1.1,  cond: 0.10, flammable: 0.80, burnTemp: 110, isOrganic: true, desc: 'Tiny wandering bugs attracted to Sugar & Honey.' });
+defEl('FLESH',           { name: 'Flesh',           cat: 'life', state: STATE_SOLID,  color: [186, 102, 96],  grain: 16, density: 1.1,  cond: 0.14, flammable: 0.35, burnTemp: 320, isOrganic: true, desc: 'Organic tissue. Cooks/chars at high heat; dissolves in acid.' });
+defEl('BONE',            { name: 'Bone',            cat: 'life', state: STATE_SOLID,  color: [222, 214, 198], grain: 12, density: 1.9,  cond: 0.14, isOrganic: true, desc: 'Sturdy calcium bone. Dissolves slowly in strong acids.' });
+defEl('SUGAR',           { name: 'Sugar',           cat: 'life', state: STATE_POWDER, color: [242, 236, 224], grain: 10, density: 1.6,  cond: 0.10, flammable: 0.45, burnTemp: 240, isOrganic: true, desc: 'Dissolves in Water; caramelizes & chars into Charcoal >180°C.' });
+
+// ==================== MACHINES & BLOCKS (13) ====================
+defEl('HEATER',          { name: 'Heater',          cat: 'machines', state: STATE_MACHINE, color: [204, 82, 36],  grain: 10, density: 99, cond: 0.90, acidRes: 3, defaultTemp: 2000, desc: 'Furnace block! Continuously heats neighbors up to 2000°C to melt metals.' });
+defEl('ARC_FURNACE',     { name: 'Arc Furnace',     short: 'ArcFurn', cat: 'machines', state: STATE_MACHINE, color: [238, 148, 54], grain: 14, density: 99, cond: 0.95, acidRes: 3, defaultTemp: 3800, desc: 'Ultra-heater (3800°C)! Melts even Tungsten & generates Plasma.' });
+defEl('COOLER',          { name: 'Cooler',          cat: 'machines', state: STATE_MACHINE, color: [92, 114, 168], grain: 10, density: 99, cond: 0.90, acidRes: 3, defaultTemp: -196, desc: 'Chiller block (-196°C)! Rapidly solidifies molten alloys & freezes liquids.' });
+defEl('CRYO_WALL',       { name: 'Cryo Wall',       cat: 'machines', state: STATE_MACHINE, color: [76, 92, 144],  grain: 10, density: 99, cond: 0.95, acidRes: 3, defaultTemp: -255, desc: 'Extreme -255°C cryo block! Condenses gases & freezes anything.' });
+defEl('CRUCIBLE',        { name: 'Crucible',        cat: 'earth',    state: STATE_SOLID,   color: [112, 92, 78],  grain: 14, density: 99, mp: 4200, cond: 0.04, acidRes: 3, pattern: 1, desc: 'Ultra-high-heat refractory bowl material (4200°C). Draw pots to melt & mix any metal!' });
+defEl('INSULATOR',       { name: 'Insulator',       cat: 'machines', state: STATE_SOLID,   color: [118, 94, 72],  grain: 12, density: 99, cond: 0.001, acidRes: 3, pattern: 1, desc: 'Zero heat transfer! Perfect for smelter crucible walls.' });
+defEl('BATTERY',         { name: 'Battery',         cat: 'machines', state: STATE_MACHINE, color: [198, 152, 46], grain: 10, density: 99, cond: 0.30, elec: 1.0, acidRes: 3, desc: 'Continuously pumps Electricity into adjacent Copper, Gold, Wire & Metals!' });
+defEl('WIRE',            { name: 'Wire',            cat: 'machines', state: STATE_SOLID,   color: [152, 86, 52],  grain: 8,  density: 8.5, cond: 0.60, elec: 1.0, acidRes: 2, desc: 'High-speed insulated electrical conductor.' });
+defEl('BURNER',          { name: 'Burner',          cat: 'machines', state: STATE_MACHINE, color: [168, 56, 36],  grain: 10, density: 99, cond: 0.40, acidRes: 3, defaultTemp: 900, desc: 'Continuously emits rising Fire from its top edge.' });
+defEl('FAN',             { name: 'Fan',             cat: 'machines', state: STATE_MACHINE, color: [116, 122, 132], grain: 12, density: 99, cond: 0.25, acidRes: 3, desc: 'Blows gases, powders & light liquids to the right!' });
+defEl('CLONE',           { name: 'Clone',           cat: 'machines', state: STATE_MACHINE, color: [182, 136, 58], grain: 10, density: 99, cond: 0.10, acidRes: 3, desc: 'Copies the first element touching it (even custom alloys!) & emits it.' });
+defEl('VOID',            { name: 'Void',            cat: 'machines', state: STATE_MACHINE, color: [26, 22, 28],   grain: 6,  density: 99, cond: 0.05, acidRes: 3, desc: 'Black-hole drain that deletes any element touching it.' });
+defEl('WALL',            { name: 'Wall',            cat: 'machines', state: STATE_SOLID,   color: [86, 82, 78],   grain: 10, density: 99, cond: 0.05, acidRes: 3, desc: 'Indestructible barrier. Resists acid, thermite, plasma & antimatter.' });
+defEl('SPONGE',          { name: 'Sponge',          cat: 'machines', state: STATE_SOLID,   color: [196, 168, 72], grain: 22, density: 1.2, cond: 0.10, flammable: 0.4, burnTemp: 260, desc: 'Soaks up adjacent liquids; steams them out when heated!' });
+
+// ==================== TOOLS (Negative IDs so they never enter grid) ====================
+const TOOLS = [
+  { id: -1, key: 'HEAT',   name: 'Heat',   color: [232, 110, 42],  desc: 'Raises temperature rapidly (+280°C/frame up to 3800°C).' },
+  { id: -2, key: 'FREEZE', name: 'Freeze', color: [108, 126, 178], desc: 'Cools pixels rapidly down to -200°C.' },
+  { id: -3, key: 'SPARK',  name: 'Spark',  color: [242, 206, 82],  desc: 'Injects Electricity into wires/metals & triggers C4/TNT/flammables.' },
+  { id: -4, key: 'BLAST',  name: 'Blast',  color: [216, 78, 48],   desc: 'Triggers a crisp kinetic explosion shockwave at your finger.' },
+  { id: -5, key: 'STIR',   name: 'Stir',   color: [176, 146, 108], desc: 'Swirls molten metals, liquids & powders together to speed up mixing!' },
+  { id: -6, key: 'ERASER', name: 'Eraser', color: [96, 88, 82],    desc: 'Erases pixels cleanly back to empty air.' },
+];
+
+// ==================== NAMED ALLOY RECIPES ====================
+// Keyed by sorted pair (min << 16) | max -> result element ID
+const NAMED_ALLOYS = new Map();
+const DYNAMIC_ALLOY_CACHE = new Map();
+// Pure sandbox — no mix-tracking log or discovery popups
+
+function pairKey(a, b) {
+  return a < b ? (a * 65536 + b) : (b * 65536 + a);
+}
+
+function addAlloyRecipe(k1, k2, resKey) {
+  const a = EL[k1], b = EL[k2], r = EL[resKey];
+  if (a && b && r) {
+    NAMED_ALLOYS.set(pairKey(a, b), r);
+    const resEl = ELEMENTS[r];
+    if (!resEl.components) resEl.components = [];
+    if (!resEl.components.includes(a)) resEl.components.push(a);
+    if (!resEl.components.includes(b)) resEl.components.push(b);
+  }
+}
+
+// Core 25+ named real-world alloy recipes
+addAlloyRecipe('GOLD', 'IRON', 'AURIC_IRON');
+addAlloyRecipe('COPPER', 'TIN', 'BRONZE');
+addAlloyRecipe('COPPER', 'ZINC', 'BRASS');
+addAlloyRecipe('IRON', 'COAL', 'STEEL');
+addAlloyRecipe('IRON', 'CHARCOAL', 'STEEL');
+addAlloyRecipe('STEEL', 'CHROMIUM', 'STAINLESS_STEEL');
+addAlloyRecipe('IRON', 'CHROMIUM', 'STAINLESS_STEEL');
+addAlloyRecipe('GOLD', 'COPPER', 'ROSE_GOLD');
+addAlloyRecipe('GOLD', 'SILVER', 'ELECTRUM');
+addAlloyRecipe('GOLD', 'NICKEL', 'WHITE_GOLD');
+addAlloyRecipe('GOLD', 'PLATINUM', 'WHITE_GOLD');
+addAlloyRecipe('LEAD', 'TIN', 'SOLDER');
+addAlloyRecipe('TIN', 'BISMUTH', 'PEWTER');
+addAlloyRecipe('NICKEL', 'CHROMIUM', 'NICHROME');
+addAlloyRecipe('TITANIUM', 'ALUMINUM', 'TI_AL_ALLOY');
+addAlloyRecipe('MERCURY', 'GOLD', 'GOLD_AMALGAM');
+addAlloyRecipe('MERCURY', 'SILVER', 'SILVER_AMALGAM');
+
+// Extra named specialty alloys registered dynamically on first discovery
+const SPECIAL_NAMED_PAIRS = [
+  ['COPPER', 'NICKEL',    'Cupronickel',    [186, 174, 158], 1190, 8.9, 2],
+  ['IRON', 'NICKEL',      'Invar',          [154, 156, 160], 1430, 8.1, 2],
+  ['IRON', 'COBALT',      'Permendur',      [126, 134, 156], 1480, 8.2, 1],
+  ['SILVER', 'COPPER',    'Sterling Silver',[216, 194, 182], 893,  10.3, 1],
+  ['ALUMINUM', 'COPPER',  'Duralumin',      [198, 176, 162], 640,  2.8, 1],
+  ['GOLD', 'ALUMINUM',    'Purple Gold',    [192, 124, 162], 780,  14.2, 2],
+  ['LEAD', 'BISMUTH',     'Roses Metal',    [142, 126, 140], 98,   10.5, 1],
+  ['TITANIUM', 'GOLD',    'Beta-Ti Gold',   [206, 184, 122], 1390, 11.8, 2],
+  ['COBALT', 'CHROMIUM',  'Stellite',       [162, 168, 182], 1420, 8.4, 2],
+  ['PLATINUM', 'COBALT',  'Pt-Co Magnet',   [172, 176, 188], 1580, 15.6, 2],
+  ['ALUMINUM', 'ZINC',    'Zamak',          [178, 184, 190], 390,  6.6, 1],
+  ['ALUMINUM', 'MAGNESIUM','Magnalium',     [206, 208, 204], 610,  2.2, 1],
+  ['COPPER', 'GOLD',      'Rose Gold',      [224, 152, 128], 1020, 15.2, 2],
+  ['URANIUM', 'IRON',     'Depleted Core',  [124, 138, 116], 1260, 14.0, 1],
+  ['TUNGSTEN', 'COBALT',  'Tungsten Carbide',[98, 102, 114], 2780, 15.6, 3],
+  ['TUNGSTEN', 'IRON',    'Ferrotungsten',  [108, 112, 118], 2450, 14.2, 2],
+];
+const SPECIAL_PAIR_MAP = new Map();
+for (const [k1, k2, name, color, mp, density, acidRes] of SPECIAL_NAMED_PAIRS) {
+  if (EL[k1] && EL[k2]) {
+    SPECIAL_PAIR_MAP.set(pairKey(EL[k1], EL[k2]), { name, color, mp, density, acidRes });
+  }
+}
+
+function getOrCreateMix(idA, idB, onDiscover) {
+  if (idA === idB) return 0;
+  const key = pairKey(idA, idB);
+
+  // 1. Pre-defined named alloy
+  const named = NAMED_ALLOYS.get(key);
+  if (named) return named;
+
+  // 2. Cached dynamic alloy
+  const cached = DYNAMIC_ALLOY_CACHE.get(key);
+  if (cached) return cached;
+
+  const A = ELEMENTS[idA];
+  const B = ELEMENTS[idB];
+  if (!A || !B) return 0;
+
+  // If one side is already an alloy containing the other component, absorb into that alloy!
+  if (A.components && A.components.includes(idB)) return idA;
+  if (B.components && B.components.includes(idA)) return idB;
+  // Don't chain-mutate two already-formed dynamic alloys into gibberish
+  if (A.dynamic && B.dynamic) return idA;
+  if (A.dynamic && B.isMetal) return idA;
+  if (B.dynamic && A.isMetal) return idB;
+
+  // Limit dynamic pool size & prevent runaway nested alloys
+  if (nextDynamicId >= 1024) return 0;
+
+  // Check if metallic stained glass (Glass + Metal)
+  const isGlassMix = (idA === EL.GLASS && B.isMetal) || (idB === EL.GLASS && A.isMetal);
+  // Check if two metals/alloys
+  const isMetalMix = A.isMetal && B.isMetal;
+  if (!isMetalMix && !isGlassMix) return 0;
+
+  const spec = SPECIAL_PAIR_MAP.get(key);
+  const newId = nextDynamicId++;
+  let name, short, color, mp, density, acidRes, isMetal;
+
+  if (spec) {
+    name = spec.name;
+    short = spec.name.length > 10 ? spec.name.slice(0, 10) : spec.name;
+    color = spec.color;
+    mp = spec.mp;
+    density = spec.density;
+    acidRes = spec.acidRes;
+    isMetal = true;
+  } else if (isGlassMix) {
+    const M = idA === EL.GLASS ? B : A;
+    name = M.name + ' Glass';
+    short = (M.short.slice(0, 6) + 'Gls');
+    color = [
+      Math.min(255, Math.round(M.color[0] * 0.65 + 75)),
+      Math.min(255, Math.round(M.color[1] * 0.65 + 78)),
+      Math.min(255, Math.round(M.color[2] * 0.65 + 80)),
+    ];
+    mp = 1080;
+    density = +(2.5 + M.density * 0.15).toFixed(1);
+    acidRes = 2;
+    isMetal = false;
+  } else {
+    // Universal dynamic alloy: blend any two metals!
+    const nA = A.short.split(' ')[0].slice(0, 6);
+    const nB = B.short.split(' ')[0].slice(0, 6);
+    name = nA + '-' + nB + ' Alloy';
+    short = nA.slice(0, 4) + '-' + nB.slice(0, 4);
+    color = [
+      Math.min(255, Math.round((A.color[0] + B.color[0]) * 0.52)),
+      Math.min(255, Math.round((A.color[1] + B.color[1]) * 0.52)),
+      Math.min(255, Math.round((A.color[2] + B.color[2]) * 0.52)),
+    ];
+    const mpA = isFinite(A.mp) ? A.mp : (A.fp || 0);
+    const mpB = isFinite(B.mp) ? B.mp : (B.fp || 0);
+    // Realistic eutectic melting point dip (~8%)
+    mp = Math.max(40, Math.round(((mpA + mpB) * 0.5) * 0.92));
+    density = +((A.density + B.density) * 0.5).toFixed(1);
+    acidRes = Math.min(3, Math.max(A.acidRes, B.acidRes));
+    isMetal = true;
+  }
+
+  const newEl = {
+    id: newId,
+    key: 'DYN_' + newId,
+    name,
+    short,
+    cat: 'alloys',
+    state: STATE_SOLID,
+    color,
+    grain: 18,
+    density,
+    mp,
+    bp: Infinity,
+    fp: -Infinity,
+    cond: +((A.cond + B.cond) * 0.5).toFixed(2),
+    elec: +((A.elec + B.elec) * 0.5).toFixed(2),
+    acidRes,
+    flammable: Math.max(A.flammable, B.flammable) * 0.4,
+    burnTemp: 400,
+    radioactive: Math.max(A.radioactive, B.radioactive),
+    isMetal,
+    isAlloy: true,
+    isAcid: false,
+    isBase: false,
+    isOrganic: false,
+    isExplosive: false,
+    viscosity: 0,
+    pattern: isGlassMix ? 3 : 4,
+    defaultTemp: 20,
+    meltTo: null,
+    boilTo: null,
+    freezeTo: null,
+    desc: `Custom forged from ${A.name} + ${B.name} (MP ${mp}°C).`,
+    dynamic: true,
+    recipe: `${A.name} + ${B.name}`,
+    parents: [idA, idB],
+    components: [idA, idB],
+  };
+
+  ELEMENTS[newId] = newEl;
+  DYNAMIC_ALLOY_CACHE.set(key, newId);
+
+  return newId;
+}
+
+
+// ============================================================================
+// PROCEDURAL WEB AUDIO WITH IOS SAFARI / WKWEBVIEW RESUME SUPPORT
+// ============================================================================
+
+class SandboxAudio {
+  constructor() {
+    this.ctx = null;
+    this.muted = false;
+    this.lastSizzle = 0;
+    this.lastFizz = 0;
+    this.lastBoom = 0;
+    this.lastZap = 0;
+
+    // Resume AudioContext reliably when returning from background on iOS
+    const wake = () => this.resume();
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') wake();
+    });
+    window.addEventListener('pageshow', wake);
+    window.addEventListener('focus', wake);
+    window.addEventListener('pointerdown', wake, { passive: true });
+    window.addEventListener('touchstart', wake, { passive: true });
+  }
+
+  ensure() {
+    if (this.muted) return null;
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      try { this.ctx = new AC(); } catch (e) { return null; }
+    }
+    if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') {
+      this.ctx.resume().catch(() => {});
+    }
+    return this.ctx;
+  }
+
+  resume() {
+    if (!this.ctx || this.muted) return;
+    if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') {
+      this.ctx.resume().catch(() => {});
+    }
+  }
+
+  playBoom(radius = 8) {
+    const now = performance.now();
+    if (now - this.lastBoom < 90) return;
+    this.lastBoom = now;
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(110, t);
+    osc.frequency.exponentialRampToValueAtTime(28, t + 0.24);
+    const vol = Math.min(0.24, 0.08 + radius * 0.012);
+    gain.gain.setValueAtTime(vol, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.27);
+  }
+
+  playSizzle() {
+    const now = performance.now();
+    if (now - this.lastSizzle < 140) return;
+    this.lastSizzle = now;
+    const ctx = this.ensure();
+    if (!ctx) return;
+    this.playNoise(ctx, 0.07, 2600, 0.035);
+  }
+
+  playFizz() {
+    const now = performance.now();
+    if (now - this.lastFizz < 160) return;
+    this.lastFizz = now;
+    const ctx = this.ensure();
+    if (!ctx) return;
+    this.playNoise(ctx, 0.06, 3800, 0.025);
+  }
+
+  playZap() {
+    const now = performance.now();
+    if (now - this.lastZap < 110) return;
+    this.lastZap = now;
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(640, t);
+    osc.frequency.exponentialRampToValueAtTime(190, t + 0.08);
+    gain.gain.setValueAtTime(0.05, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.095);
+  }
+
+  playNoise(ctx, dur, freq, vol) {
+    const len = Math.max(1, (ctx.sampleRate * dur) | 0);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const filt = ctx.createBiquadFilter();
+    filt.type = 'bandpass';
+    filt.frequency.value = freq;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(vol, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+    src.connect(filt).connect(gain).connect(ctx.destination);
+    src.start();
+  }
+}
+
+
+// ============================================================================
+// HIGH-PERFORMANCE 60FPS FALLING-SAND & METALLURGY SIMULATION ENGINE
+// ============================================================================
+
+class SandboxEngine {
+  constructor(w, h, audio) {
+    this.w = w;
+    this.h = h;
+    this.n = w * h;
+    this.audio = audio || null;
+
+    this.mat = new Uint16Array(this.n);
+    this.phase = new Uint8Array(this.n);     // 0 = solid/normal, 1 = molten
+    this.temp = new Float32Array(this.n);
+    this.life = new Uint16Array(this.n);
+    this.colorVar = new Uint8Array(this.n);
+    this.updated = new Uint8Array(this.n);
+    this.charge = new Uint8Array(this.n);
+    this.cloneMat = new Uint16Array(this.n);
+
+    this.frame = 0;
+    this.stamp = 1;
+    this.paused = false;
+    this.heatView = false;
+
+    this.imgData = new ImageData(w, h);
+    this.pixels32 = new Uint32Array(this.imgData.data.buffer);
+
+    // Subtle visual particles for brush feedback (Heat embers / Cool frost / Sparks)
+    this.fx = [];
+
+    this.clear();
+  }
+
+  clear() {
+    this.mat.fill(0);
+    this.phase.fill(0);
+    this.temp.fill(20);
+    this.life.fill(0);
+    this.charge.fill(0);
+    this.cloneMat.fill(0);
+    this.updated.fill(0);
+    this.fx.length = 0;
+  }
+
+  idx(x, y) {
+    return y * this.w + x;
+  }
+
+  inBounds(x, y) {
+    return x >= 0 && x < this.w && y >= 0 && y < this.h;
+  }
+
+  setCell(x, y, id, forcedPhase = 0, forcedTemp = null) {
+    if (x < 0 || x >= this.w || y < 0 || y >= this.h) return;
+    const i = y * this.w + x;
+    const el = ELEMENTS[id];
+    if (!el) return;
+    this.mat[i] = id;
+    this.phase[i] = forcedPhase;
+    this.temp[i] = forcedTemp !== null ? forcedTemp : el.defaultTemp;
+    this.colorVar[i] = (Math.random() * 256) | 0;
+    this.charge[i] = 0;
+    this.cloneMat[i] = 0;
+    if (id === EL.FIRE) this.life[i] = 28 + ((Math.random() * 36) | 0);
+    else if (id === EL.PLASMA) this.life[i] = 24 + ((Math.random() * 28) | 0);
+    else if (id === EL.SMOKE) this.life[i] = 110 + ((Math.random() * 140) | 0);
+    else if (id === EL.STEAM) this.life[i] = 180 + ((Math.random() * 180) | 0);
+    else if (id === EL.ACID_GAS) this.life[i] = 120 + ((Math.random() * 120) | 0);
+    else this.life[i] = 0;
+  }
+
+  swap(i, j) {
+    let t;
+    t = this.mat[i];      this.mat[i] = this.mat[j];           this.mat[j] = t;
+    t = this.phase[i];    this.phase[i] = this.phase[j];       this.phase[j] = t;
+    t = this.temp[i];     this.temp[i] = this.temp[j];         this.temp[j] = t;
+    t = this.life[i];     this.life[i] = this.life[j];         this.life[j] = t;
+    t = this.colorVar[i]; this.colorVar[i] = this.colorVar[j]; this.colorVar[j] = t;
+    t = this.charge[i];   this.charge[i] = this.charge[j];     this.charge[j] = t;
+    t = this.cloneMat[i]; this.cloneMat[i] = this.cloneMat[j]; this.cloneMat[j] = t;
+    this.updated[i] = this.stamp;
+    this.updated[j] = this.stamp;
+  }
+
+  isMovable(i) {
+    const id = this.mat[i];
+    if (id === 0) return false;
+    if (this.phase[i] === 1) return true; // Molten!
+    const st = ELEMENTS[id].state;
+    return st === STATE_POWDER || st === STATE_LIQUID || st === STATE_GAS;
+  }
+
+  // ==================== UNIVERSAL MOLTEN MIXING ====================
+  // Converts BOTH cells into a single unified alloy/blend material ID so they
+  // share one density & melting point and NEVER re-layer when cooling!
+  tryMixPair(i, j, aggressive = false) {
+    const a = this.mat[i];
+    const b = this.mat[j];
+    if (a === 0 || b === 0 || a === b) return false;
+
+    const elA = ELEMENTS[a];
+    const elB = ELEMENTS[b];
+    if (!elA || !elB) return false;
+
+    const moltenA = this.phase[i] === 1 || a === EL.MERCURY;
+    const moltenB = this.phase[j] === 1 || b === EL.MERCURY;
+
+    // 1. Molten Iron/Steel + Coal/Charcoal -> Steel
+    if (moltenA && (a === EL.IRON) && (b === EL.COAL || b === EL.CHARCOAL)) {
+      const avgT = Math.max(this.temp[i], 1460);
+      this.mat[i] = EL.STEEL; this.phase[i] = 1; this.temp[i] = avgT;
+      this.mat[j] = EL.STEEL; this.phase[j] = 1; this.temp[j] = avgT;
+      return true;
+    }
+    if (moltenB && (b === EL.IRON) && (a === EL.COAL || a === EL.CHARCOAL)) {
+      const avgT = Math.max(this.temp[j], 1460);
+      this.mat[i] = EL.STEEL; this.phase[i] = 1; this.temp[i] = avgT;
+      this.mat[j] = EL.STEEL; this.phase[j] = 1; this.temp[j] = avgT;
+      return true;
+    }
+
+    // 2. Mercury + Solid Gold/Silver -> Amalgam
+    if ((a === EL.MERCURY && (b === EL.GOLD || b === EL.SILVER)) ||
+        (b === EL.MERCURY && (a === EL.GOLD || a === EL.SILVER))) {
+      const mixId = getOrCreateMix(a, b);
+      if (mixId) {
+        const avgT = (this.temp[i] + this.temp[j]) * 0.5;
+        const ph = avgT >= ELEMENTS[mixId].mp ? 1 : 0;
+        this.mat[i] = mixId; this.phase[i] = ph; this.temp[i] = avgT;
+        this.mat[j] = mixId; this.phase[j] = ph; this.temp[j] = avgT;
+        return true;
+      }
+    }
+
+    // 3. Any two molten metals/alloys (or molten glass + molten metal) -> Unified Alloy!
+    if (moltenA && moltenB) {
+      if (!aggressive && Math.random() > 0.16) return false;
+      const mixId = getOrCreateMix(a, b);
+      if (mixId) {
+        const avgT = (this.temp[i] + this.temp[j]) * 0.5;
+        const mixEl = ELEMENTS[mixId];
+        // Keep molten while above its blended melting point (or slightly warm during stirring)
+        const ph = avgT >= mixEl.mp - 20 ? 1 : 0;
+        this.mat[i] = mixId; this.phase[i] = ph; this.temp[i] = avgT;
+        this.mat[j] = mixId; this.phase[j] = ph; this.temp[j] = avgT;
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  // ==================== EXPLOSION ====================
+  explode(cx, cy, radius, tempBoost = 1400, spawnMat = 0) {
+    if (this.audio) this.audio.playBoom(radius);
+    const r2 = radius * radius;
+    const x0 = Math.max(1, cx - radius);
+    const x1 = Math.min(this.w - 2, cx + radius);
+    const y0 = Math.max(1, cy - radius);
+    const y1 = Math.min(this.h - 2, cy + radius);
+
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const dx = x - cx, dy = y - cy;
+        const d2 = dx * dx + dy * dy;
+        if (d2 > r2) continue;
+        const i = y * this.w + x;
+        const id = this.mat[i];
+        if (id === EL.WALL || id === EL.CRUCIBLE || id === EL.VOID) continue;
+        const el = ELEMENTS[id];
+        // Tough metals & machines resist outer edge of blast
+        const distNorm = Math.sqrt(d2) / radius;
+        if (id !== 0 && el.state === STATE_MACHINE && distNorm > 0.45) continue;
+        if (id === EL.TUNGSTEN && distNorm > 0.35) continue;
+
+        this.temp[i] = Math.min(3800, this.temp[i] + tempBoost * (1 - distNorm * 0.6));
+
+        // Chain detonation of nearby explosives!
+        if (id === EL.TNT || id === EL.C4 || id === EL.GUNPOWDER || id === EL.BLACK_POWDER ||
+            id === EL.NITROGLYCERIN || id === EL.FLASH_POWDER || id === EL.NAPALM_BOMB) {
+          if (distNorm < 0.85 && Math.random() < 0.65) {
+            this.mat[i] = EL.FIRE;
+            this.phase[i] = 0;
+            this.life[i] = 35;
+            if (id === EL.NAPALM_BOMB) this.setCell(x, y, EL.NAPALM, 0, 600);
+            continue;
+          }
+        }
+
+        if (distNorm < 0.72 || id === EL.GLASS || el.state !== STATE_SOLID || Math.random() < 0.55) {
+          if (spawnMat && Math.random() < 0.35) {
+            this.setCell(x, y, spawnMat, 0, 650);
+          } else if (Math.random() < 0.65) {
+            this.setCell(x, y, EL.FIRE, 0, 950 + Math.random() * 400);
+          } else {
+            this.setCell(x, y, EL.SMOKE, 0, 220);
+          }
+        }
+      }
+    }
+  }
+
+  // ==================== FINGER-DRAG BRUSH TOOLS ====================
+  paintBrush(cx, cy, radius, matId) {
+    const r = Math.max(0, radius | 0);
+    const r2 = r * r;
+    const isErase = matId === 0;
+    const el = ELEMENTS[matId];
+    const isSolidish = el && (el.state === STATE_SOLID || el.state === STATE_MACHINE);
+
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (r > 0 && dx * dx + dy * dy > r2 + 0.5) continue;
+        const x = cx + dx, y = cy + dy;
+        if (x < 0 || x >= this.w || y < 0 || y >= this.h) continue;
+        const i = y * this.w + x;
+        if (isErase) {
+          this.mat[i] = 0;
+          this.phase[i] = 0;
+          this.temp[i] = 20;
+          this.life[i] = 0;
+          this.charge[i] = 0;
+          this.cloneMat[i] = 0;
+        } else {
+          // Don't overwrite solid/machine walls with loose powders/liquids unless empty
+          const cur = this.mat[i];
+          if (cur === 0 || isSolidish || cur === EL.FIRE || cur === EL.SMOKE || cur === EL.STEAM) {
+            // Slight organic scatter for gases/powders when radius > 2
+            if (!isSolidish && r > 2 && el.state !== STATE_LIQUID && Math.random() < 0.25) continue;
+            this.setCell(x, y, matId);
+          }
+        }
+      }
+    }
+  }
+
+  // Heat-up finger-drag brush: rapidly raises temp (+240°C/tick up to 4000°C)
+  applyHeatBrush(cx, cy, radius) {
+    const r = Math.max(2, radius | 0);
+    const r2 = r * r;
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (dx * dx + dy * dy > r2) continue;
+        const x = cx + dx, y = cy + dy;
+        if (x < 0 || x >= this.w || y < 0 || y >= this.h) continue;
+        const i = y * this.w + x;
+        const id = this.mat[i];
+        if (id === EL.INSULATOR || id === EL.WALL || id === EL.CRUCIBLE) {
+          this.temp[i] = Math.min(800, this.temp[i] + 30);
+          continue;
+        }
+        this.temp[i] = Math.min(4000, this.temp[i] + 240);
+        // Immediate melt check so user sees instant responsiveness under finger!
+        if (id !== 0 && this.phase[i] === 0) {
+          const el = ELEMENTS[id];
+          if (this.temp[i] >= el.mp) {
+            if (el.meltTo) {
+              const target = EL[el.meltTo];
+              this.mat[i] = target;
+              this.phase[i] = (target === EL.GLASS) ? 1 : 0;
+            } else {
+              this.phase[i] = 1;
+            }
+          }
+        }
+      }
+    }
+    // Subtle warm ember fx
+    if (this.fx.length < 160) {
+      for (let k = 0; k < 3; k++) {
+        const a = Math.random() * 6.283;
+        const d = Math.random() * r;
+        this.fx.push({ x: cx + Math.cos(a) * d, y: cy + Math.sin(a) * d, vy: -0.35 - Math.random() * 0.4, life: 12, kind: 1 });
+      }
+    }
+  }
+
+  // Cool-down finger-drag brush: rapidly drops temp (-240°C/tick down to -200°C)
+  applyCoolBrush(cx, cy, radius) {
+    const r = Math.max(2, radius | 0);
+    const r2 = r * r;
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (dx * dx + dy * dy > r2) continue;
+        const x = cx + dx, y = cy + dy;
+        if (x < 0 || x >= this.w || y < 0 || y >= this.h) continue;
+        const i = y * this.w + x;
+        this.temp[i] = Math.max(-200, this.temp[i] - 240);
+        const id = this.mat[i];
+        if (id === EL.FIRE || id === EL.PLASMA) {
+          this.mat[i] = EL.SMOKE;
+          this.life[i] = 30;
+          continue;
+        }
+        // Immediate solidification check under finger!
+        if (id !== 0 && this.phase[i] === 1) {
+          const el = ELEMENTS[id];
+          if (this.temp[i] < el.mp - 5) {
+            this.phase[i] = 0;
+          }
+        } else if (id === EL.LAVA || id === EL.MAGMA) {
+          if (this.temp[i] < 700) this.mat[i] = EL.OBSIDIAN;
+        } else if (id === EL.WATER && this.temp[i] < 0) {
+          this.mat[i] = EL.ICE;
+        }
+      }
+    }
+    // Subtle pale silver frost fx (no cyan/teal!)
+    if (this.fx.length < 160) {
+      for (let k = 0; k < 3; k++) {
+        const a = Math.random() * 6.283;
+        const d = Math.random() * r;
+        this.fx.push({ x: cx + Math.cos(a) * d, y: cy + Math.sin(a) * d, vy: 0.2 + Math.random() * 0.3, life: 12, kind: 2 });
+      }
+    }
+  }
+
+  // Move / Mix finger-drag brush: physically pushes/drags/swirls movable pixels
+  // along finger velocity (vx, vy) AND aggressively alloys/mixes molten materials!
+  applyMoveMixBrush(cx, cy, radius, vx, vy) {
+    const r = Math.max(4, radius | 0);
+    const r2 = r * r;
+    const speed = Math.hypot(vx, vy);
+    const dirX = speed > 0.2 ? Math.max(-3, Math.min(3, Math.round(vx * 0.8))) : 0;
+    const dirY = speed > 0.2 ? Math.max(-3, Math.min(3, Math.round(vy * 0.8))) : 0;
+
+    // Step 1: Aggressively mix any different molten/liquid pairs inside the brush!
+    // Even across 2px reach so dragging through molten Gold + Iron homogenizes them completely!
+    const offsets = [[1,0],[0,1],[-1,0],[0,-1],[2,0],[0,2],[1,1],[-1,1]];
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (dx * dx + dy * dy > r2) continue;
+        const x = cx + dx, y = cy + dy;
+        if (x < 1 || x >= this.w - 1 || y < 1 || y >= this.h - 1) continue;
+        const i = y * this.w + x;
+        if (this.mat[i] === 0) continue;
+        if (this.phase[i] === 1 || this.mat[i] === EL.MERCURY) {
+          for (let k = 0; k < offsets.length; k++) {
+            const nx = x + offsets[k][0], ny = y + offsets[k][1];
+            if (nx < 1 || nx >= this.w - 1 || ny < 1 || ny >= this.h - 1) continue;
+            const j = ny * this.w + nx;
+            if (this.mat[j] !== 0 && this.mat[j] !== this.mat[i]) {
+              this.tryMixPair(i, j, true);
+            }
+          }
+        }
+      }
+    }
+
+    // Step 2: Physically push & swirl movable pixels along finger drag vector (vx, vy)
+    // Iterate opposite to drag direction to avoid overwriting moved pixels
+    const xStart = dirX > 0 ? r : -r;
+    const xEnd   = dirX > 0 ? -r - 1 : r + 1;
+    const xStep  = dirX > 0 ? -1 : 1;
+    const yStart = dirY > 0 ? r : -r;
+    const yEnd   = dirY > 0 ? -r - 1 : r + 1;
+    const yStep  = dirY > 0 ? -1 : 1;
+
+    for (let dy = yStart; dy !== yEnd; dy += yStep) {
+      for (let dx = xStart; dx !== xEnd; dx += xStep) {
+        if (dx * dx + dy * dy > r2) continue;
+        const x = cx + dx, y = cy + dy;
+        if (x < 1 || x >= this.w - 1 || y < 1 || y >= this.h - 1) continue;
+        const i = y * this.w + x;
+        if (!this.isMovable(i)) continue;
+
+        // Combine finger velocity with subtle vortex swirl
+        const swirlX = Math.round(-dy * 0.25);
+        const swirlY = Math.round(dx * 0.25);
+        const tx = x + (dirX !== 0 ? dirX : swirlX) + ((Math.random() * 3 - 1) | 0);
+        const ty = y + (dirY !== 0 ? dirY : swirlY) + ((Math.random() * 3 - 1) | 0);
+        if (tx < 1 || tx >= this.w - 1 || ty < 1 || ty >= this.h - 1) continue;
+        const j = ty * this.w + tx;
+        if (this.mat[j] === 0 || this.isMovable(j)) {
+          this.swap(i, j);
+          // Re-check mix at destination!
+          if (this.phase[j] === 1) {
+            const adj = j + (Math.random() < 0.5 ? 1 : this.w);
+            if (adj < this.n && this.mat[adj] !== this.mat[j]) this.tryMixPair(j, adj, true);
+          }
+        }
+      }
+    }
+  }
+
+  applySparkBrush(cx, cy, radius) {
+    const r = Math.max(2, radius | 0);
+    const r2 = r * r;
+    if (this.audio) this.audio.playZap();
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (dx * dx + dy * dy > r2) continue;
+        const x = cx + dx, y = cy + dy;
+        if (x < 0 || x >= this.w || y < 0 || y >= this.h) continue;
+        const i = y * this.w + x;
+        const id = this.mat[i];
+        if (id === 0) {
+          if (Math.random() < 0.12) this.setCell(x, y, EL.FIRE, 0, 900);
+          continue;
+        }
+        const el = ELEMENTS[id];
+        if (el.elec > 0.15) {
+          this.charge[i] = 5;
+          this.temp[i] = Math.min(3500, this.temp[i] + 40);
+        } else if (id === EL.C4) {
+          this.explode(x, y, 13, 2000);
+        } else if (id === EL.TNT || id === EL.NITROGLYCERIN) {
+          this.explode(x, y, 10, 1600);
+        } else if (id === EL.GUNPOWDER || id === EL.BLACK_POWDER || id === EL.FLASH_POWDER) {
+          this.explode(x, y, 6, 1300);
+        } else if (el.flammable > 0.3) {
+          this.temp[i] = Math.max(this.temp[i], el.burnTemp + 200);
+        }
+      }
+    }
+  }
+
+  // ==================== MAIN SIMULATION STEP ====================
+  step() {
+    this.frame++;
+    this.stamp = (this.stamp % 250) + 1;
+    const W = this.w, H = this.h;
+    const leftToRight = (this.frame & 1) === 0;
+    const s = this.stamp;
+
+    // Update subtle FX particles
+    for (let k = this.fx.length - 1; k >= 0; k--) {
+      const p = this.fx[k];
+      p.y += p.vy;
+      p.life--;
+      if (p.life <= 0) this.fx.splice(k, 1);
+    }
+
+    // Bottom-to-top scan, alternating horizontal direction for symmetric piles
+    for (let y = H - 1; y >= 0; y--) {
+      const row = y * W;
+      for (let xi = 0; xi < W; xi++) {
+        const x = leftToRight ? xi : (W - 1 - xi);
+        const i = row + x;
+        if (this.updated[i] === s) continue;
+        const id = this.mat[i];
+
+        // Empty air slowly relaxes toward room temp (20°C)
+        if (id === 0) {
+          const t = this.temp[i];
+          if (t > 20.5 || t < 19.5) this.temp[i] = t + (20 - t) * 0.03;
+          continue;
+        }
+
+        const el = ELEMENTS[id];
+        if (!el) continue;
+
+        // ---- 1. HEAT CONDUCTION ----
+        let curT = this.temp[i];
+        if (el.cond > 0.005) {
+          const c = el.cond * 0.22;
+          if (x > 0)     { const j = i - 1; const mj = this.mat[j]; const cj = mj ? Math.min(c, ELEMENTS[mj].cond * 0.22) : c * 0.08; const d = (this.temp[j] - curT) * cj; curT += d; this.temp[j] -= d; }
+          if (x < W - 1) { const j = i + 1; const mj = this.mat[j]; const cj = mj ? Math.min(c, ELEMENTS[mj].cond * 0.22) : c * 0.08; const d = (this.temp[j] - curT) * cj; curT += d; this.temp[j] -= d; }
+          if (y > 0)     { const j = i - W; const mj = this.mat[j]; const cj = mj ? Math.min(c, ELEMENTS[mj].cond * 0.22) : c * 0.08; const d = (this.temp[j] - curT) * cj; curT += d; this.temp[j] -= d; }
+          if (y < H - 1) { const j = i + W; const mj = this.mat[j]; const cj = mj ? Math.min(c, ELEMENTS[mj].cond * 0.22) : c * 0.08; const d = (this.temp[j] - curT) * cj; curT += d; this.temp[j] -= d; }
+          this.temp[i] = curT;
+        }
+
+        // ---- 2. RADIOACTIVITY ----
+        if (el.radioactive > 0) {
+          const targetT = el.radioactive === 2 ? 920 : 420;
+          if (curT < targetT) { curT += el.radioactive * 1.6; this.temp[i] = curT; }
+          if (Math.random() < 0.004 * el.radioactive && y > 0 && this.mat[i - W] === 0) {
+            this.setCell(x, y - 1, EL.FIRE, 0, 500);
+          }
+        }
+
+        // ---- 3. ELECTRICITY PROPAGATION (unlimited-distance conductive spark wave) ----
+        const ch = this.charge[i];
+        if (ch > 0) {
+          if (id === EL.NICHROME) { curT = Math.min(1300, curT + 65); this.temp[i] = curT; }
+          else if (el.isMetal) { curT = Math.min(2000, curT + 3); this.temp[i] = curT; }
+
+          if (ch >= 4) {
+            const nbs = [
+              x > 0 ? i - 1 : -1,
+              x < W - 1 ? i + 1 : -1,
+              y > 0 ? i - W : -1,
+              y < H - 1 ? i + W : -1
+            ];
+            for (let k = 0; k < 4; k++) {
+              const j = nbs[k];
+              if (j < 0) continue;
+              const nid = this.mat[j];
+              if (nid === 0) continue;
+              const nel = ELEMENTS[nid];
+              if (nel.elec > 0.2 && this.charge[j] === 0) {
+                this.charge[j] = 5;
+              } else if (nid === EL.C4) {
+                this.explode(j % W, (j / W) | 0, 13, 2200);
+              } else if (nid === EL.TNT || nid === EL.NITROGLYCERIN) {
+                this.explode(j % W, (j / W) | 0, 10, 1600);
+              } else if (nid === EL.GUNPOWDER || nid === EL.BLACK_POWDER || nid === EL.FLASH_POWDER) {
+                this.explode(j % W, (j / W) | 0, 6, 1300);
+              } else if (nid === EL.METHANE || nid === EL.HYDROGEN || nid === EL.PROPANE) {
+                this.explode(j % W, (j / W) | 0, 5, 1100);
+              } else if (nid === EL.FUSE || nel.flammable > 0.6) {
+                this.temp[j] = Math.max(this.temp[j], nel.burnTemp + 150);
+              }
+            }
+          }
+          this.charge[i] = ch - 1;
+        }
+
+        // ---- 4. MACHINES ----
+        if (el.state === STATE_MACHINE) {
+          this.stepMachine(x, y, i, id);
+          continue;
+        }
+
+        // ---- 5. PHASE TRANSITIONS & THERMAL REACTIONS ----
+        let ph = this.phase[i];
+        if (ph === 0) {
+          if (curT >= el.mp) {
+            if (el.meltTo) {
+              const target = EL[el.meltTo];
+              this.mat[i] = target;
+              this.phase[i] = (target === EL.GLASS) ? 1 : 0;
+              continue;
+            } else if (el.state === STATE_SOLID || el.state === STATE_POWDER) {
+              this.phase[i] = 1;
+              ph = 1;
+            }
+          }
+          // Special solid/powder thermal reactions
+          if (id === EL.CLAY && curT > 600) { this.mat[i] = EL.BRICK; continue; }
+          if (id === EL.MUD && curT > 110) {
+            this.mat[i] = EL.SOIL;
+            if (y > 0 && this.mat[i - W] === 0) this.setCell(x, y - 1, EL.STEAM, 0, 120);
+            continue;
+          }
+          if (id === EL.DRY_ICE && curT > -70 && Math.random() < 0.08) {
+            this.setCell(x, y, EL.CO2, 0, -40);
+            continue;
+          }
+          if (id === EL.SUGAR && curT > 180 && Math.random() < 0.15) {
+            this.mat[i] = EL.CHARCOAL;
+            if (y > 0 && this.mat[i - W] === 0) this.setCell(x, y - 1, EL.STEAM, 0, 140);
+            continue;
+          }
+          if (id === EL.LIMESTONE && curT > 850 && Math.random() < 0.04) {
+            this.mat[i] = EL.CHALK;
+            if (y > 0 && this.mat[i - W] === 0) this.setCell(x, y - 1, EL.CO2, 0, 300);
+            continue;
+          }
+          // Liquid boiling / freezing
+          if (el.state === STATE_LIQUID) {
+            if (curT >= el.bp && el.boilTo) {
+              if (id === EL.SALT_WATER && Math.random() < 0.25) {
+                this.mat[i] = EL.SALT;
+              } else {
+                this.setCell(x, y, EL[el.boilTo], 0, curT);
+              }
+              continue;
+            }
+            if (curT <= el.fp && el.freezeTo) {
+              this.mat[i] = EL[el.freezeTo];
+              this.phase[i] = 0;
+              continue;
+            }
+          }
+        } else {
+          // Molten solidifies when cooled below melting point
+          if (curT < el.mp - 12) {
+            this.phase[i] = 0;
+            ph = 0;
+          }
+        }
+
+        // ---- 6. COMBUSTION & EXPLOSIVES ----
+        if (el.flammable > 0 && curT >= el.burnTemp) {
+          if (id === EL.TNT || id === EL.NITROGLYCERIN) {
+            this.explode(x, y, 10, 1700);
+            continue;
+          }
+          if (id === EL.NAPALM_BOMB) {
+            this.explode(x, y, 9, 1500, EL.NAPALM);
+            continue;
+          }
+          if (id === EL.GUNPOWDER || id === EL.BLACK_POWDER || id === EL.FLASH_POWDER) {
+            this.explode(x, y, id === EL.FLASH_POWDER ? 7 : 5, 1300);
+            continue;
+          }
+          if (id === EL.METHANE || id === EL.HYDROGEN || id === EL.PROPANE || id === EL.LIQUID_H2) {
+            this.explode(x, y, 4, 1100);
+            continue;
+          }
+          if (id === EL.THERMITE) {
+            this.temp[i] = 2600;
+            // Thermite melts straight through adjacent metals & stone!
+            if (y < H - 1) {
+              const below = i + W;
+              const bid = this.mat[below];
+              if (bid !== 0 && bid !== EL.WALL && bid !== EL.CRUCIBLE && bid !== EL.TUNGSTEN) {
+                this.temp[below] = Math.min(3000, this.temp[below] + 450);
+              }
+            }
+            if (y > 0 && this.mat[i - W] === 0 && Math.random() < 0.5) {
+              this.setCell(x, y - 1, EL.FIRE, 0, 1800);
+            }
+            if (Math.random() < 0.04) { this.mat[i] = EL.SLAG; this.temp[i] = 1500; continue; }
+          } else if (id === EL.FUSE) {
+            if (this.life[i] === 0) this.life[i] = 8;
+            this.life[i]--;
+            if (y > 0 && this.mat[i - W] === 0) this.setCell(x, y - 1, EL.FIRE, 0, 750);
+            // Ignite adjacent fuse/explosives cleanly
+            if (this.life[i] <= 1) {
+              const nbs = [x>0?i-1:-1, x<W-1?i+1:-1, y>0?i-W:-1, y<H-1?i+W:-1];
+              for (let k = 0; k < 4; k++) {
+                const j = nbs[k];
+                if (j >= 0 && this.mat[j] !== 0) this.temp[j] = Math.max(this.temp[j], 450);
+              }
+              this.setCell(x, y, EL.SMOKE, 0, 220);
+              continue;
+            }
+          } else if (id === EL.FIREWORK) {
+            // Launch upward then burst!
+            if (this.life[i] === 0) this.life[i] = 28 + ((Math.random() * 24) | 0);
+            this.life[i]--;
+            if (this.life[i] <= 1 || y <= 6) {
+              this.explode(x, y, 7, 1100);
+              continue;
+            }
+            if (y > 1 && this.mat[i - W] === 0) {
+              this.swap(i, i - W);
+              this.setCell(x, y, EL.FIRE, 0, 700);
+              continue;
+            }
+          } else if (id === EL.MAGNESIUM) {
+            this.temp[i] = 2200;
+            if (y > 0 && this.mat[i - W] === 0 && Math.random() < 0.7) {
+              this.setCell(x, y - 1, EL.PLASMA, 0, 2400);
+            }
+            if (Math.random() < 0.08) { this.mat[i] = EL.ASH; continue; }
+          } else {
+            // General flammable burn
+            if (Math.random() < el.flammable * 0.14) {
+              const prod = (id === EL.WOOD || id === EL.BAMBOO) ? (Math.random() < 0.4 ? EL.CHARCOAL : EL.FIRE) :
+                           (id === EL.SULFUR) ? EL.ACID_GAS :
+                           (id === EL.OIL || id === EL.CRUDE_OIL || id === EL.TAR) ? (Math.random() < 0.45 ? EL.SMOKE : EL.FIRE) :
+                           EL.FIRE;
+              this.setCell(x, y, prod, 0, Math.max(curT, 850));
+              if (y > 0 && this.mat[i - W] === 0 && Math.random() < 0.5) {
+                this.setCell(x, y - 1, EL.FIRE, 0, 820);
+              }
+              continue;
+            } else {
+              this.temp[i] = Math.min(1400, curT + 18);
+              if (y > 0 && this.mat[i - W] === 0 && Math.random() < 0.25) {
+                this.setCell(x, y - 1, EL.FIRE, 0, 780);
+              }
+            }
+          }
+        }
+
+        // ---- 7. NEIGHBOR CHEMICAL & METALLURGICAL REACTIONS ----
+        if (this.stepReactions(x, y, i, id, el, ph)) continue;
+
+        // ---- 8. ELEMENT-SPECIFIC BEHAVIORS (GASES, LIFE, MOVEMENT) ----
+        if (id === EL.ANTIMATTER) {
+          this.stepAntimatter(x, y, i);
+          continue;
+        }
+        if (id === EL.TERMITE || id === EL.ANT) {
+          this.stepBug(x, y, i, id);
+          continue;
+        }
+        if (id === EL.SEED || id === EL.PLANT || id === EL.VINE || id === EL.GRASS || id === EL.MOSS || id === EL.VIRUS || id === EL.MOLD || id === EL.FUNGUS) {
+          if (this.stepLife(x, y, i, id)) continue;
+        }
+        if (el.state === STATE_GAS) {
+          this.stepGas(x, y, i, id, el);
+          continue;
+        }
+
+        // ---- 9. GRAVITY & FLUID MOVEMENT ----
+        if (ph === 1 || el.state === STATE_LIQUID) {
+          this.stepLiquid(x, y, i, id, el, ph);
+        } else if (el.state === STATE_POWDER) {
+          this.stepPowder(x, y, i, id, el);
+        }
+      }
+    }
+  }
+
+  stepMachine(x, y, i, id) {
+    const W = this.w, H = this.h;
+    const nbs = [
+      x > 0 ? i - 1 : -1,
+      x < W - 1 ? i + 1 : -1,
+      y > 0 ? i - W : -1,
+      y < H - 1 ? i + W : -1
+    ];
+
+    if (id === EL.HEATER) {
+      this.temp[i] = 2000;
+      for (let k = 0; k < 4; k++) {
+        const j = nbs[k];
+        if (j >= 0 && this.mat[j] !== EL.INSULATOR && this.mat[j] !== EL.WALL) {
+          this.temp[j] = Math.min(2000, this.temp[j] + 75);
+        }
+      }
+    } else if (id === EL.ARC_FURNACE) {
+      this.temp[i] = 3800;
+      for (let k = 0; k < 4; k++) {
+        const j = nbs[k];
+        if (j >= 0 && this.mat[j] !== EL.INSULATOR && this.mat[j] !== EL.WALL) {
+          this.temp[j] = Math.min(3800, this.temp[j] + 180);
+        }
+      }
+      if (y > 0 && this.mat[i - W] === 0 && Math.random() < 0.08) {
+        this.setCell(x, y - 1, EL.PLASMA, 0, 3600);
+      }
+    } else if (id === EL.COOLER) {
+      this.temp[i] = -196;
+      for (let k = 0; k < 4; k++) {
+        const j = nbs[k];
+        if (j >= 0 && this.mat[j] !== EL.INSULATOR) {
+          this.temp[j] = Math.max(-196, this.temp[j] - 90);
+        }
+      }
+    } else if (id === EL.CRYO_WALL) {
+      this.temp[i] = -255;
+      for (let k = 0; k < 4; k++) {
+        const j = nbs[k];
+        if (j >= 0 && this.mat[j] !== EL.INSULATOR) {
+          this.temp[j] = Math.max(-255, this.temp[j] - 130);
+        }
+      }
+    } else if (id === EL.BATTERY) {
+      for (let k = 0; k < 4; k++) {
+        const j = nbs[k];
+        if (j >= 0 && this.mat[j] !== 0 && ELEMENTS[this.mat[j]].elec > 0.2 && this.charge[j] === 0) {
+          this.charge[j] = 5;
+        }
+      }
+    } else if (id === EL.BURNER) {
+      if (y > 0 && this.mat[i - W] === 0 && Math.random() < 0.45) {
+        this.setCell(x, y - 1, EL.FIRE, 0, 920);
+      }
+    } else if (id === EL.FAN) {
+      // Blow movable cells to the right up to 16 pixels
+      for (let d = 1; d <= 16; d++) {
+        const tx = x + d;
+        if (tx >= W - 1) break;
+        const ti = y * W + tx;
+        const tid = this.mat[ti];
+        if (tid === 0) continue;
+        if (!this.isMovable(ti)) break;
+        if (this.mat[ti + 1] === 0 && Math.random() < 0.65) {
+          this.swap(ti, ti + 1);
+        }
+      }
+    } else if (id === EL.CLONE) {
+      let target = this.cloneMat[i];
+      if (!target) {
+        for (let k = 0; k < 4; k++) {
+          const j = nbs[k];
+          if (j >= 0 && this.mat[j] !== 0 && this.mat[j] !== EL.CLONE && this.mat[j] !== EL.VOID && this.mat[j] !== EL.WALL) {
+            target = this.mat[j];
+            this.cloneMat[i] = target;
+            break;
+          }
+        }
+      } else if (Math.random() < 0.25) {
+        const j = nbs[(Math.random() * 4) | 0];
+        if (j >= 0 && this.mat[j] === 0) {
+          this.setCell(j % W, (j / W) | 0, target);
+        }
+      }
+    } else if (id === EL.VOID) {
+      for (let k = 0; k < 4; k++) {
+        const j = nbs[k];
+        if (j >= 0 && this.mat[j] !== 0 && this.mat[j] !== EL.VOID && this.mat[j] !== EL.WALL) {
+          this.mat[j] = 0;
+          this.phase[j] = 0;
+          this.temp[j] = 20;
+        }
+      }
+    } else if (id === EL.SPONGE) {
+      if (this.temp[i] > 95 && this.cloneMat[i] > 0) {
+        // Release liquid as steam/droplet when heated
+        const j = nbs[(Math.random() * 4) | 0];
+        if (j >= 0 && this.mat[j] === 0) {
+          this.setCell(j % W, (j / W) | 0, EL.STEAM, 0, 120);
+          this.cloneMat[i]--;
+        }
+      } else if (this.cloneMat[i] < 12) {
+        for (let k = 0; k < 4; k++) {
+          const j = nbs[k];
+          if (j >= 0 && this.mat[j] !== 0 && ELEMENTS[this.mat[j]].state === STATE_LIQUID && this.mat[j] !== EL.LAVA && this.mat[j] !== EL.MAGMA) {
+            this.mat[j] = 0;
+            this.cloneMat[i]++;
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  stepReactions(x, y, i, id, el, ph) {
+    const W = this.w, H = this.h;
+    // Check 1-2 random cardinal neighbors per tick (fast & symmetric!)
+    const dirs = [
+      x > 0 ? i - 1 : -1,
+      x < W - 1 ? i + 1 : -1,
+      y > 0 ? i - W : -1,
+      y < H - 1 ? i + W : -1
+    ];
+    const start = (Math.random() * 4) | 0;
+
+    for (let step = 0; step < 2; step++) {
+      const j = dirs[(start + step) & 3];
+      if (j < 0) continue;
+      const nid = this.mat[j];
+      if (nid === 0 || nid === id) continue;
+      const nel = ELEMENTS[nid];
+      if (!nel) continue;
+
+      // 1. Universal Molten Mixing / Alloying
+      if (ph === 1 || id === EL.MERCURY) {
+        if (this.tryMixPair(i, j, false)) return true;
+      }
+
+      // 2. Water / Salt Water / Heavy Water reactions
+      if (id === EL.WATER || id === EL.SALT_WATER || id === EL.HEAVY_WATER) {
+        if (nid === EL.LAVA || nid === EL.MAGMA) {
+          this.mat[j] = (nid === EL.MAGMA || Math.random() < 0.5) ? EL.OBSIDIAN : EL.BASALT;
+          this.temp[j] = 280;
+          this.setCell(x, y, EL.STEAM, 0, 140);
+          if (this.audio) this.audio.playSizzle();
+          return true;
+        }
+        if (nid === EL.FIRE) {
+          this.setCell(j % W, (j / W) | 0, EL.STEAM, 0, 110);
+          return false;
+        }
+        if (nid === EL.POTASSIUM) {
+          this.mat[j] = EL.HYDROGEN;
+          this.explode(j % W, (j / W) | 0, 8, 1500);
+          return true;
+        }
+        if (nid === EL.SODIUM) {
+          this.mat[j] = EL.HYDROGEN;
+          this.explode(j % W, (j / W) | 0, 6, 1300);
+          return true;
+        }
+        if (nid === EL.LITHIUM) {
+          this.setCell(j % W, (j / W) | 0, EL.FIRE, 0, 900);
+          this.setCell(x, y, EL.HYDROGEN, 0, 300);
+          if (this.audio) this.audio.playSizzle();
+          return true;
+        }
+        if (nid === EL.CALCIUM && Math.random() < 0.12) {
+          this.setCell(x, y, EL.HYDROGEN, 0, 140);
+          this.temp[j] += 40;
+          return true;
+        }
+        if (nid === EL.SOIL && Math.random() < 0.25) {
+          this.mat[j] = EL.MUD;
+          if (Math.random() < 0.4) { this.mat[i] = 0; return true; }
+        }
+        if (nid === EL.CONCRETE_POWDER) {
+          this.mat[j] = EL.CONCRETE;
+          this.mat[i] = 0;
+          return true;
+        }
+        if (id === EL.WATER && nid === EL.SALT && Math.random() < 0.3) {
+          this.mat[i] = EL.SALT_WATER;
+          this.mat[j] = 0;
+          return true;
+        }
+        if (nid === EL.SUGAR && Math.random() < 0.18) {
+          this.mat[j] = 0;
+          return false;
+        }
+        if (id === EL.SALT_WATER && nid === EL.IRON && Math.random() < 0.004) {
+          this.mat[j] = EL.RUST;
+          return false;
+        }
+        if (id === EL.HEAVY_WATER && (nid === EL.URANIUM || nid === EL.PLUTONIUM)) {
+          this.temp[j] = Math.max(40, this.temp[j] - 25);
+          return false;
+        }
+      }
+
+      // 3. Acids & Bases
+      if (el.isAcid) {
+        // Acid + Base Neutralization!
+        if (nid === EL.LYE) {
+          this.setCell(x, y, Math.random() < 0.45 ? EL.SALT : EL.WATER, 0, 95);
+          this.setCell(j % W, (j / W) | 0, EL.STEAM, 0, 120);
+          if (this.audio) this.audio.playFizz();
+          return true;
+        }
+        if (nid === EL.BAKING_SODA || nid === EL.LIMESTONE || nid === EL.CHALK) {
+          if (Math.random() < 0.35) {
+            this.setCell(j % W, (j / W) | 0, EL.CO2, 0, 45);
+            this.setCell(x, y, Math.random() < 0.35 ? EL.SALT : EL.WATER, 0, 50);
+            if (this.audio) this.audio.playFizz();
+            return true;
+          }
+        }
+        if (nid === EL.WALL || nid === EL.CRUCIBLE || nid === EL.TUNGSTEN || nel.state === STATE_MACHINE || nel.isAcid || nel.state === STATE_GAS) continue;
+
+        // Phosphoric acid converts Rust -> Iron!
+        if (id === EL.PHOSPHORIC && nid === EL.RUST) {
+          this.mat[j] = EL.IRON;
+          this.mat[i] = EL.WATER;
+          return true;
+        }
+
+        // Determine corrosion compatibility
+        let canDissolve = false;
+        if (id === EL.AQUA_REGIA) {
+          // Dissolves Gold, Platinum, Titanium, and everything except Glass/Quartz/Crystal/Wall/Tungsten!
+          canDissolve = (nid !== EL.GLASS && nid !== EL.QUARTZ && nid !== EL.CRYSTAL && nel.acidRes <= 2);
+        } else if (id === EL.HF_ACID) {
+          // Dissolves Glass, Quartz, Sand, Red Sand, Crystal, and metals!
+          canDissolve = (nid === EL.GLASS || nid === EL.QUARTZ || nid === EL.SAND || nid === EL.RED_SAND || nid === EL.CRYSTAL || nel.acidRes <= 1);
+        } else if (id === EL.SULFURIC_ACID) {
+          // Chars organics into Charcoal + Steam!
+          if (nel.isOrganic && Math.random() < 0.25) {
+            this.mat[j] = EL.CHARCOAL;
+            this.setCell(x, y, EL.STEAM, 0, 125);
+            if (this.audio) this.audio.playFizz();
+            return true;
+          }
+          canDissolve = (nid !== EL.GLASS && nel.acidRes <= 1);
+        } else if (id === EL.NITRIC_ACID) {
+          canDissolve = (nid === EL.COPPER || nid === EL.SILVER || nel.acidRes === 0);
+        } else if (id === EL.HCL_ACID) {
+          canDissolve = (nel.acidRes === 0 || nid === EL.CONCRETE || nid === EL.MARBLE);
+        } else if (id === EL.ACID_GAS) {
+          canDissolve = (nel.acidRes === 0 && Math.random() < 0.15);
+        }
+
+        if (canDissolve && Math.random() < 0.22) {
+          this.setCell(j % W, (j / W) | 0, Math.random() < 0.55 ? EL.ACID_GAS : 0, 0, 55);
+          if (Math.random() < 0.55) { this.mat[i] = 0; }
+          if (this.audio) this.audio.playFizz();
+          return true;
+        }
+      }
+
+      // 4. Oxidizers & Bleach / Peroxide
+      if (id === EL.LIQUID_O2 || id === EL.OXYGEN) {
+        if (nid === EL.FIRE || (nel.flammable > 0.5 && this.temp[j] > 180)) {
+          this.explode(x, y, id === EL.LIQUID_O2 ? 6 : 3, 1400);
+          return true;
+        }
+      }
+      if (id === EL.BLEACH) {
+        if (nid === EL.AMMONIA) {
+          this.setCell(x, y, EL.CHLORINE, 0, 35);
+          this.setCell(j % W, (j / W) | 0, EL.SMOKE, 0, 40);
+          return true;
+        }
+        if ((nid === EL.VIRUS || nid === EL.MOLD || nid === EL.PLANT) && Math.random() < 0.3) {
+          this.mat[j] = 0;
+          return false;
+        }
+      }
+      if (id === EL.PEROXIDE && (nel.isMetal || this.temp[i] > 80) && Math.random() < 0.12) {
+        this.setCell(x, y, Math.random() < 0.5 ? EL.OXYGEN : EL.STEAM, 0, 120);
+        return true;
+      }
+
+      // 5. CO2 & Soap Foam smother Fire!
+      if ((id === EL.CO2 || id === EL.SOAP_FOAM) && nid === EL.FIRE) {
+        this.mat[j] = EL.SMOKE;
+        this.life[j] = 25;
+        return false;
+      }
+
+      // 6. Crystal growth in Salt Water
+      if (id === EL.CRYSTAL && nid === EL.SALT_WATER && Math.random() < 0.006) {
+        this.mat[j] = EL.CRYSTAL;
+        this.colorVar[j] = (Math.random() * 256) | 0;
+        return false;
+      }
+    }
+    return false;
+  }
+
+  stepAntimatter(x, y, i) {
+    const W = this.w, H = this.h;
+    const nbs = [x>0?i-1:-1, x<W-1?i+1:-1, y>0?i-W:-1, y<H-1?i+W:-1];
+    for (let k = 0; k < 4; k++) {
+      const j = nbs[k];
+      if (j >= 0 && this.mat[j] !== 0 && this.mat[j] !== EL.ANTIMATTER && this.mat[j] !== EL.WALL && this.mat[j] !== EL.VOID) {
+        this.mat[i] = 0;
+        this.explode(x, y, 7, 2600);
+        return;
+      }
+    }
+    this.stepPowder(x, y, i, EL.ANTIMATTER, ELEMENTS[EL.ANTIMATTER]);
+  }
+
+  stepBug(x, y, i, id) {
+    const W = this.w, H = this.h;
+    if (this.temp[i] > 80 || this.temp[i] < -15) { this.mat[i] = EL.ASH; return; }
+    // Crawl randomly, eating preferred material
+    const dx = ((Math.random() * 3) | 0) - 1;
+    const dy = ((Math.random() * 3) | 0) - 1;
+    const nx = x + dx, ny = y + dy;
+    if (nx < 1 || nx >= W - 1 || ny < 1 || ny >= H - 1) return;
+    const j = ny * W + nx;
+    const nid = this.mat[j];
+    if (id === EL.TERMITE && (nid === EL.WOOD || nid === EL.BAMBOO || nid === EL.SOIL)) {
+      if (Math.random() < 0.35) {
+        this.mat[j] = 0;
+        this.swap(i, j);
+        return;
+      }
+    }
+    if (id === EL.ANT && (nid === EL.SUGAR || nid === EL.HONEY)) {
+      if (Math.random() < 0.35) {
+        this.mat[j] = 0;
+        this.swap(i, j);
+        return;
+      }
+    }
+    // Gravity if falling in air
+    if (y < H - 1 && this.mat[i + W] === 0 && Math.random() < 0.75) {
+      this.swap(i, i + W);
+    } else if (nid === 0 && Math.random() < 0.4) {
+      this.swap(i, j);
+    }
+  }
+
+  stepLife(x, y, i, id) {
+    const W = this.w, H = this.h;
+    if (id === EL.SEED) {
+      // If resting on Mud or wet Soil, sprout upward into a branching tree!
+      if (y < H - 1) {
+        const below = this.mat[i + W];
+        if (below === EL.MUD || (below === EL.SOIL && (
+          (x > 0 && this.mat[i - 1] === EL.WATER) ||
+          (x < W - 1 && this.mat[i + 1] === EL.WATER) ||
+          (y > 0 && this.mat[i - W] === EL.WATER)
+        ))) {
+          // Grow a crisp branching pixel tree
+          const height = 10 + ((Math.random() * 14) | 0);
+          let cx = x, cy = y;
+          for (let h = 0; h < height && cy > 2; h++) {
+            this.setCell(cx, cy, h < height - 3 ? EL.WOOD : EL.PLANT);
+            if (h > 4 && Math.random() < 0.35) cx += Math.random() < 0.5 ? -1 : 1;
+            cy--;
+          }
+          // Leafy canopy
+          for (let dy = -4; dy <= 2; dy++) {
+            for (let dx = -5; dx <= 5; dx++) {
+              if (dx * dx + dy * dy <= 20 && Math.random() < 0.72) {
+                const lx = cx + dx, ly = cy + dy;
+                if (this.inBounds(lx, ly) && this.mat[ly * W + lx] === 0) {
+                  this.setCell(lx, ly, Math.random() < 0.12 ? EL.FLOWER : EL.PLANT);
+                }
+              }
+            }
+          }
+          return true;
+        }
+      }
+      return false; // Let powder physics handle falling Seed
+    }
+
+    if (id === EL.VIRUS) {
+      if (this.temp[i] < -35 || this.temp[i] > 110) { this.mat[i] = EL.ASH; return true; }
+      if (Math.random() < 0.08) {
+        const dx = ((Math.random() * 3) | 0) - 1, dy = ((Math.random() * 3) | 0) - 1;
+        const nx = x + dx, ny = y + dy;
+        if (this.inBounds(nx, ny)) {
+          const j = ny * W + nx;
+          const nid = this.mat[j];
+          if (nid === EL.PLANT || nid === EL.WOOD || nid === EL.SOIL || nid === EL.MUD || nid === EL.SLIME || nid === EL.FLESH || nid === EL.GRASS || nid === EL.VINE) {
+            this.mat[j] = EL.VIRUS;
+            this.colorVar[j] = (Math.random() * 256) | 0;
+          }
+        }
+      }
+      return false;
+    }
+
+    // Plant / Vine / Grass / Moss / Fungus / Mold growth near Water
+    if (Math.random() < 0.03) {
+      const nbs = [x>0?i-1:-1, x<W-1?i+1:-1, y>0?i-W:-1, y<H-1?i+W:-1];
+      let hasWater = false;
+      for (let k = 0; k < 4; k++) {
+        const j = nbs[k];
+        if (j >= 0 && (this.mat[j] === EL.WATER || this.mat[j] === EL.MUD)) {
+          hasWater = true;
+          if (this.mat[j] === EL.WATER && Math.random() < 0.4) this.mat[j] = 0;
+          break;
+        }
+      }
+      if (hasWater) {
+        const gx = x + (((Math.random() * 3) | 0) - 1);
+        const gy = id === EL.VINE ? y + 1 : y - 1;
+        if (this.inBounds(gx, gy) && this.mat[gy * W + gx] === 0) {
+          this.setCell(gx, gy, (id === EL.PLANT && Math.random() < 0.08) ? EL.FLOWER : id);
+        }
+      }
+    }
+    return false;
+  }
+
+  stepGas(x, y, i, id, el) {
+    const W = this.w, H = this.h;
+
+    if (id === EL.FIRE || id === EL.PLASMA) {
+      if (this.life[i] <= 1) {
+        this.setCell(x, y, id === EL.FIRE && Math.random() < 0.25 ? EL.SMOKE : 0, 0, 120);
+        return;
+      }
+      this.life[i]--;
+      this.temp[i] = Math.max(this.temp[i], id === EL.PLASMA ? 3400 : 750);
+    } else if (id === EL.SMOKE || id === EL.ACID_GAS) {
+      if (this.life[i] <= 1) { this.mat[i] = 0; return; }
+      this.life[i]--;
+    } else if (id === EL.STEAM) {
+      if (this.life[i] <= 1 || this.temp[i] < 65 || (y < 6 && Math.random() < 0.06)) {
+        if (Math.random() < 0.35) this.setCell(x, y, EL.WATER, 0, 60);
+        else this.mat[i] = 0;
+        return;
+      }
+      this.life[i]--;
+    } else if (id === EL.CLOUD) {
+      // Drift horizontally & rain!
+      const dx = Math.random() < 0.65 ? 1 : -1;
+      if (this.inBounds(x + dx, y) && this.mat[i + dx] === 0 && Math.random() < 0.2) {
+        this.swap(i, i + dx);
+      }
+      if (y < H - 2 && this.mat[i + W] === 0 && Math.random() < 0.012) {
+        this.setCell(x, y + 1, this.temp[i] < 2 ? EL.SNOW : EL.WATER);
+      }
+      return;
+    }
+
+    // Buoyancy movement
+    const rises = el.density < 0;
+    const dy = rises ? -1 : 1;
+    const ny = y + dy;
+    const dx = ((Math.random() * 3) | 0) - 1;
+    const nx = x + dx;
+    if (this.inBounds(nx, ny)) {
+      const j = ny * W + nx;
+      if (this.mat[j] === 0) { this.swap(i, j); return; }
+      if (ELEMENTS[this.mat[j]].state === STATE_GAS && ((rises && ELEMENTS[this.mat[j]].density > el.density) || (!rises && ELEMENTS[this.mat[j]].density < el.density))) {
+        this.swap(i, j); return;
+      }
+    }
+    const sx = x + (Math.random() < 0.5 ? -1 : 1);
+    if (this.inBounds(sx, y) && this.mat[y * W + sx] === 0) {
+      this.swap(i, y * W + sx);
+    }
+  }
+
+  stepPowder(x, y, i, id, el) {
+    const W = this.w, H = this.h;
+    if (y >= H - 1) return;
+    const below = i + W;
+    const bid = this.mat[below];
+    if (bid === 0 || (ELEMENTS[bid].state === STATE_GAS) ||
+        ((ELEMENTS[bid].state === STATE_LIQUID || this.phase[below] === 1) && el.density > ELEMENTS[bid].density)) {
+      this.swap(i, below);
+      return;
+    }
+    const dir = Math.random() < 0.5 ? -1 : 1;
+    for (let k = 0; k < 2; k++) {
+      const nx = x + (k === 0 ? dir : -dir);
+      if (nx < 0 || nx >= W) continue;
+      const diag = below + (nx - x);
+      const did = this.mat[diag];
+      if (did === 0 || ELEMENTS[did].state === STATE_GAS ||
+          ((ELEMENTS[did].state === STATE_LIQUID || this.phase[diag] === 1) && el.density > ELEMENTS[did].density)) {
+        this.swap(i, diag);
+        return;
+      }
+    }
+  }
+
+  stepLiquid(x, y, i, id, el, ph) {
+    const W = this.w, H = this.h;
+    if (el.viscosity > 0 && Math.random() < el.viscosity) return;
+
+    // 1. Fall straight down or sink through lighter liquids/gases
+    if (y < H - 1) {
+      const below = i + W;
+      const bid = this.mat[below];
+      if (bid === 0 || ELEMENTS[bid].state === STATE_GAS) {
+        this.swap(i, below);
+        return;
+      }
+      if ((ELEMENTS[bid].state === STATE_LIQUID || this.phase[below] === 1) && el.density > ELEMENTS[bid].density + 0.05) {
+        if (Math.random() < 0.45) { this.swap(i, below); return; }
+      }
+      // Diagonal down
+      const dir = Math.random() < 0.5 ? -1 : 1;
+      for (let k = 0; k < 2; k++) {
+        const nx = x + (k === 0 ? dir : -dir);
+        if (nx < 0 || nx >= W) continue;
+        const diag = below + (nx - x);
+        const did = this.mat[diag];
+        if (did === 0 || ELEMENTS[did].state === STATE_GAS) {
+          this.swap(i, diag);
+          return;
+        }
+      }
+    }
+
+    // 2. Flow sideways (dispersion 2-4 pixels for smooth level pools!)
+    const dir = Math.random() < 0.5 ? -1 : 1;
+    const disp = ph === 1 ? 2 : (el.viscosity > 0.3 ? 1 : 4);
+    for (let step = 1; step <= disp; step++) {
+      const nx = x + dir * step;
+      if (nx < 0 || nx >= W) break;
+      const si = y * W + nx;
+      const sid = this.mat[si];
+      if (sid === 0 || ELEMENTS[sid].state === STATE_GAS) {
+        this.swap(i, si);
+        return;
+      }
+      if ((ELEMENTS[sid].state === STATE_LIQUID || this.phase[si] === 1) && el.density > ELEMENTS[sid].density + 0.1 && Math.random() < 0.25) {
+        this.swap(i, si);
+        return;
+      }
+      break;
+    }
+  }
+
+  // ==================== CRISP PIXEL RENDERER ====================
+  render(ctx) {
+    const W = this.w, H = this.h, N = this.n;
+    const p32 = this.pixels32;
+    const mat = this.mat, phase = this.phase, temp = this.temp, cv = this.colorVar, ch = this.charge;
+    const heatMode = this.heatView;
+
+    for (let i = 0; i < N; i++) {
+      const id = mat[i];
+      const t = temp[i];
+
+      if (heatMode) {
+        // Warm thermal camera view (indigo-slate -> charcoal -> rust -> amber -> molten gold-white, NO cyan/teal!)
+        let r, g, b;
+        if (t < 20) {
+          const k = Math.min(1, (20 - t) / 220);
+          r = (26 + k * 54) | 0;
+          g = (24 + k * 66) | 0;
+          b = (28 + k * 148) | 0;
+        } else if (t < 500) {
+          const k = (t - 20) / 480;
+          r = (26 + k * 165) | 0;
+          g = (24 + k * 40) | 0;
+          b = (26 - k * 10) | 0;
+        } else if (t < 1500) {
+          const k = (t - 500) / 1000;
+          r = (191 + k * 60) | 0;
+          g = (64 + k * 116) | 0;
+          b = (16 + k * 24) | 0;
+        } else {
+          const k = Math.min(1, (t - 1500) / 2000);
+          r = 252;
+          g = (180 + k * 70) | 0;
+          b = (40 + k * 185) | 0;
+        }
+        if (id !== 0) { r = Math.min(255, r + 14); g = Math.min(255, g + 10); b = Math.min(255, b + 8); }
+        p32[i] = (255 << 24) | (b << 16) | (g << 8) | r;
+        continue;
+      }
+
+      if (id === 0) {
+        p32[i] = 0xFF0E1012; // Warm deep charcoal #12100e
+        continue;
+      }
+
+      const el = ELEMENTS[id];
+      const v = cv[i];
+      let r = el.color[0], g = el.color[1], b = el.color[2];
+
+      // Subtle per-pixel grain & material pattern shading (never flat solid blocks!)
+      const gAmt = el.grain;
+      if (gAmt > 0) {
+        const delta = (((v * gAmt) >> 7) - gAmt);
+        r += delta; g += delta; b += delta;
+      }
+
+      if (el.pattern === 1) {
+        // Brick / Crucible mortar pattern
+        const x = i % W, y = (i / W) | 0;
+        if ((y & 3) === 0 || (((x + ((y >> 2) & 1) * 4) & 7) === 0)) {
+          r -= 22; g -= 20; b -= 18;
+        }
+      } else if (el.pattern === 2) {
+        // Wood horizontal grain
+        const y = (i / W) | 0;
+        const stripe = ((y + (v & 3)) & 3) === 0 ? -14 : 6;
+        r += stripe; g += (stripe * 0.8) | 0; b += (stripe * 0.6) | 0;
+      } else if (el.pattern === 3) {
+        // Crystalline / Bismuth warm iridescent facets
+        if ((v & 15) === 0) { r += 26; g += 18; b += 22; }
+      } else if (el.pattern === 4) {
+        // Subtle metallic specular grain
+        if (v > 235) { r += 20; g += 18; b += 14; }
+        else if (v < 24) { r -= 16; g -= 16; b -= 14; }
+      }
+
+      // Molten & high-temperature forge glow (warm red -> orange -> molten gold, NO blinding flash)
+      if (phase[i] === 1) {
+        const heat = Math.min(1, Math.max(0.22, (t - 200) / 1400));
+        r = r * (1 - heat * 0.45) + 252 * (heat * 0.45) + 24;
+        g = g * (1 - heat * 0.45) + (110 + heat * 105) * (heat * 0.45);
+        b = b * (1 - heat * 0.55) + (28 + heat * 60) * (heat * 0.35);
+      } else if (t > 380 && id !== EL.FIRE && id !== EL.PLASMA && id !== EL.LAVA && id !== EL.MAGMA) {
+        const glow = Math.min(0.75, (t - 380) / 1400);
+        r = r + (248 - r) * glow;
+        g = g + (115 - g) * glow * 0.7;
+        b = b * (1 - glow * 0.5);
+      }
+
+      // Electrical spark highlight (warm golden-white, no cyan!)
+      if (ch[i] > 2) {
+        r = 252; g = 224; b = 112;
+      }
+
+      r = r < 0 ? 0 : (r > 255 ? 255 : r | 0);
+      g = g < 0 ? 0 : (g > 255 ? 255 : g | 0);
+      b = b < 0 ? 0 : (b > 255 ? 255 : b | 0);
+      p32[i] = (255 << 24) | (b << 16) | (g << 8) | r;
+    }
+
+    // Draw subtle Heat/Cool fx pixels
+    for (let k = 0; k < this.fx.length; k++) {
+      const p = this.fx[k];
+      const px = p.x | 0, py = p.y | 0;
+      if (px >= 0 && px < W && py >= 0 && py < H) {
+        p32[py * W + px] = p.kind === 1 ? 0xFF429EF4 : 0xFFDDD8D0; // Warm amber ember or pale silver frost
+      }
+    }
+
+    ctx.putImageData(this.imgData, 0, 0);
+  }
+}
+
+
+// ============================================================================
+// BUILT-IN SANDBOX SCENE PRESETS
+// ============================================================================
+
+const PRESETS = [
+  {
+    id: 'smelter',
+    name: 'Gold & Iron Smelter',
+    desc: 'Crucible furnace melting Gold & Iron into Auric Iron + hand-mix bowl.',
+    build(eng) {
+      eng.clear();
+      const W = eng.w, H = eng.h;
+      const rect = (x0, y0, x1, y1, id, ph = 0, t = null) => {
+        for (let y = Math.max(0, y0 | 0); y <= Math.min(H - 1, y1 | 0); y++)
+          for (let x = Math.max(0, x0 | 0); x <= Math.min(W - 1, x1 | 0); x++)
+            eng.setCell(x, y, id, ph, t);
+      };
+
+      // Left bowl: Crucible pot with Gold & Iron ingots ready to Heat / Move-Mix / Cool by hand!
+      const bx = (W * 0.25) | 0, by = (H * 0.62) | 0, bw = Math.min(46, (W * 0.22) | 0), bh = 36;
+      rect(bx - bw, by, bx + bw, by + 5, EL.CRUCIBLE);
+      rect(bx - bw, by - bh, bx - bw + 5, by + 5, EL.CRUCIBLE);
+      rect(bx + bw - 5, by - bh, bx + bw, by + 5, EL.CRUCIBLE);
+      // Gold on left, Iron on right inside the bowl
+      rect(bx - bw + 7, by - 18, bx - 1, by - 1, EL.GOLD);
+      rect(bx + 1, by - 18, bx + bw - 7, by - 1, EL.IRON);
+
+      // Right furnace: Live automated Heater smelting Gold + Iron -> Auric Iron pouring onto Cooler!
+      const fx = (W * 0.72) | 0, fy = (H * 0.48) | 0, fw = Math.min(40, (W * 0.19) | 0);
+      rect(fx - fw, fy, fx + fw, fy + 4, EL.HEATER);
+      rect(fx - fw - 4, fy - 34, fx - fw, fy + 5, EL.INSULATOR);
+      rect(fx + fw, fy - 34, fx + fw + 4, fy + 5, EL.INSULATOR);
+      // Leave a small drip spout in center of furnace
+      rect(fx - 2, fy, fx + 2, fy + 4, 0);
+      // Molten & heating Gold + Iron inside furnace
+      rect(fx - fw + 2, fy - 20, fx - 1, fy - 2, EL.GOLD, 1, 1650);
+      rect(fx + 1, fy - 20, fx + fw - 2, fy - 2, EL.IRON, 1, 1680);
+
+      // Cooler ingot mold below the spout
+      const my = Math.min(H - 12, fy + 48);
+      rect(fx - 34, my, fx + 34, my + 5, EL.COOLER);
+      rect(fx - 34, my - 18, fx - 30, my + 5, EL.CRUCIBLE);
+      rect(fx + 30, my - 18, fx + 34, my + 5, EL.CRUCIBLE);
+    }
+  },
+  {
+    id: 'volcano',
+    name: 'Volcano & Ocean',
+    desc: 'Erupting Magma & Lava pouring into a deep Water ocean.',
+    build(eng) {
+      eng.clear();
+      const W = eng.w, H = eng.h;
+      const vx = (W * 0.30) | 0;
+      const baseH = (H * 0.86) | 0;
+      // Seabed & floor
+      for (let x = 0; x < W; x++) {
+        for (let y = baseH; y < H; y++) eng.setCell(x, y, EL.STONE);
+      }
+      // Ocean on right
+      for (let x = (W * 0.45) | 0; x < W; x++) {
+        for (let y = (H * 0.62) | 0; y < baseH; y++) eng.setCell(x, y, EL.WATER);
+      }
+      // Volcano cone on left
+      for (let y = (H * 0.28) | 0; y < baseH; y++) {
+        const progress = (y - (H * 0.28)) / (baseH - (H * 0.28));
+        const halfW = (10 + progress * (W * 0.26)) | 0;
+        for (let x = Math.max(0, vx - halfW); x <= Math.min(W - 1, vx + halfW); x++) {
+          const dist = Math.abs(x - vx);
+          if (dist < 6 + progress * 5) {
+            eng.setCell(x, y, y < H * 0.45 ? EL.LAVA : EL.MAGMA);
+          } else {
+            eng.setCell(x, y, Math.random() < 0.7 ? EL.BASALT : EL.STONE);
+          }
+        }
+      }
+      // Lava clone at base of caldera for continuous eruption
+      for (let x = vx - 4; x <= vx + 4; x++) {
+        eng.setCell(x, baseH - 2, EL.CLONE);
+        eng.cloneMat[(baseH - 2) * W + x] = EL.LAVA;
+      }
+      // Clouds overhead
+      for (let x = (W * 0.52) | 0; x < (W * 0.88) | 0; x++) {
+        for (let y = 10; y < 18; y++) if (Math.random() < 0.6) eng.setCell(x, y, EL.CLOUD);
+      }
+    }
+  },
+  {
+    id: 'acidlab',
+    name: 'Acid Chemistry Lab',
+    desc: 'Aqua Regia over Gold, HF Acid over Glass, and HCl over Limestone.',
+    build(eng) {
+      eng.clear();
+      const W = eng.w, H = eng.h;
+      const rect = (x0, y0, x1, y1, id) => {
+        for (let y = Math.max(0, y0 | 0); y <= Math.min(H - 1, y1 | 0); y++)
+          for (let x = Math.max(0, x0 | 0); x <= Math.min(W - 1, x1 | 0); x++)
+            eng.setCell(x, y, id);
+      };
+
+      const shelfY = (H * 0.44) | 0;
+      const floorY = (H * 0.82) | 0;
+      rect(0, floorY, W - 1, H - 1, EL.WALL);
+
+      // 3 Beakers
+      const xs = [(W * 0.20) | 0, (W * 0.50) | 0, (W * 0.80) | 0];
+      const bw = Math.min(26, (W * 0.12) | 0);
+
+      // Beaker 1: Glass holding Aqua Regia above a Gold ingot
+      rect(xs[0] - bw, shelfY - 32, xs[0] - bw + 3, shelfY, EL.GLASS);
+      rect(xs[0] + bw - 3, shelfY - 32, xs[0] + bw, shelfY, EL.GLASS);
+      rect(xs[0] - bw, shelfY, xs[0] + bw, shelfY + 3, EL.GLASS);
+      rect(xs[0] - bw + 4, shelfY - 24, xs[0] + bw - 4, shelfY - 1, EL.AQUA_REGIA);
+      rect(xs[0] - bw, floorY - 16, xs[0] + bw, floorY - 1, EL.GOLD);
+
+      // Beaker 2: Wall holding HF Acid above a Glass slab!
+      rect(xs[1] - bw, shelfY - 32, xs[1] - bw + 3, shelfY, EL.WALL);
+      rect(xs[1] + bw - 3, shelfY - 32, xs[1] + bw, shelfY, EL.WALL);
+      rect(xs[1] - bw, shelfY, xs[1] + bw, shelfY + 3, EL.GLASS);
+      rect(xs[1] - bw + 4, shelfY - 24, xs[1] + bw - 4, shelfY - 1, EL.HF_ACID);
+      rect(xs[1] - bw, floorY - 16, xs[1] + bw, floorY - 1, EL.QUARTZ);
+
+      // Beaker 3: Glass holding HCl Acid above Limestone & Iron
+      rect(xs[2] - bw, shelfY - 32, xs[2] - bw + 3, shelfY, EL.GLASS);
+      rect(xs[2] + bw - 3, shelfY - 32, xs[2] + bw, shelfY, EL.GLASS);
+      rect(xs[2] - bw, shelfY, xs[2] + bw, shelfY + 3, EL.GLASS);
+      rect(xs[2] - bw + 4, shelfY - 24, xs[2] + bw - 4, shelfY - 1, EL.HCL_ACID);
+      rect(xs[2] - bw, floorY - 16, xs[2] - 1, floorY - 1, EL.LIMESTONE);
+      rect(xs[2] + 1, floorY - 16, xs[2] + bw, floorY - 1, EL.IRON);
+    }
+  },
+  {
+    id: 'vault',
+    name: 'Fuse & TNT Vault',
+    desc: 'Concrete bunker packed with TNT, Gunpowder & a lit Fuse racing in!',
+    build(eng) {
+      eng.clear();
+      const W = eng.w, H = eng.h;
+      const rect = (x0, y0, x1, y1, id) => {
+        for (let y = Math.max(0, y0 | 0); y <= Math.min(H - 1, y1 | 0); y++)
+          for (let x = Math.max(0, x0 | 0); x <= Math.min(W - 1, x1 | 0); x++)
+            eng.setCell(x, y, id);
+      };
+      const fy = (H * 0.80) | 0;
+      rect(0, fy, W - 1, H - 1, EL.STONE);
+
+      const vx = (W * 0.62) | 0, vw = Math.min(48, (W * 0.24) | 0), vh = 54;
+      rect(vx - vw, fy - vh, vx + vw, fy - vh + 5, EL.CONCRETE);
+      rect(vx - vw, fy - vh, vx - vw + 5, fy, EL.CONCRETE);
+      rect(vx + vw - 5, fy - vh, vx + vw, fy, EL.CONCRETE);
+      // Glass window on top
+      rect(vx - 16, fy - vh, vx + 16, fy - vh + 5, EL.GLASS);
+
+      // Inside: TNT + Gunpowder + Nitroglycerin
+      rect(vx - vw + 8, fy - 24, vx - 4, fy - 1, EL.TNT);
+      rect(vx + 4, fy - 24, vx + vw - 8, fy - 1, EL.GUNPOWDER);
+      rect(vx - 12, fy - 38, vx + 12, fy - 26, EL.NITROGLYCERIN);
+
+      // Fuse leading from left through a hole into the vault
+      const fuseY = fy - 12;
+      rect(vx - vw, fuseY - 2, vx - vw + 6, fuseY + 2, 0);
+      for (let x = (W * 0.14) | 0; x <= vx - vw + 12; x++) {
+        eng.setCell(x, fuseY, EL.FUSE);
+        eng.setCell(x, fuseY + 1, EL.FUSE);
+      }
+      // Light the left end of the fuse!
+      eng.setCell((W * 0.14) | 0, fuseY - 1, EL.FIRE, 0, 950);
+      eng.temp[fuseY * W + ((W * 0.14) | 0)] = 600;
+    }
+  },
+  {
+    id: 'terrarium',
+    name: 'Living Terrarium',
+    desc: 'Soil, Water pool, sprouting Seeds, rain Clouds & busy Ants.',
+    build(eng) {
+      eng.clear();
+      const W = eng.w, H = eng.h;
+      const groundY = (H * 0.72) | 0;
+      for (let x = 0; x < W; x++) {
+        const wave = Math.round(Math.sin(x * 0.04) * 6);
+        const gy = groundY + wave;
+        for (let y = gy; y < H; y++) {
+          eng.setCell(x, y, y > gy + 18 ? EL.STONE : EL.SOIL);
+        }
+      }
+      // Water pond in the middle
+      for (let x = (W * 0.36) | 0; x < (W * 0.64) | 0; x++) {
+        for (let y = groundY - 4; y < groundY + 14; y++) {
+          if (y < H - 4) eng.setCell(x, y, EL.WATER);
+        }
+      }
+      // Seeds along the banks
+      for (let k = 0; k < 10; k++) {
+        const sx = ((W * (0.14 + k * 0.08)) | 0);
+        if (sx < W * 0.35 || sx > W * 0.65) eng.setCell(sx, groundY - 12, EL.SEED);
+      }
+      // Rain clouds
+      for (let x = (W * 0.15) | 0; x < (W * 0.85) | 0; x++) {
+        for (let y = 12; y < 20; y++) if (Math.random() < 0.55) eng.setCell(x, y, EL.CLOUD);
+      }
+      // Ants & Sugar pile
+      for (let k = 0; k < 12; k++) eng.setCell((W * 0.22 + k) | 0, groundY - 16, EL.ANT);
+      for (let k = 0; k < 14; k++) eng.setCell((W * 0.78 + (k % 5)) | 0, groundY - 14 - (k / 5 | 0), EL.SUGAR);
+    }
+  },
+  {
+    id: 'circuit',
+    name: 'Electric C4 & Bronze',
+    desc: 'Copper wire circuit ready to spark C4 + Nichrome Bronze smelter.',
+    build(eng) {
+      eng.clear();
+      const W = eng.w, H = eng.h;
+      const rect = (x0, y0, x1, y1, id) => {
+        for (let y = Math.max(0, y0 | 0); y <= Math.min(H - 1, y1 | 0); y++)
+          for (let x = Math.max(0, x0 | 0); x <= Math.min(W - 1, x1 | 0); x++)
+            eng.setCell(x, y, id);
+      };
+      const midY = (H * 0.60) | 0;
+      // Left: Battery -> Nichrome coil under a Crucible with Copper & Tin -> Bronze!
+      const lx = (W * 0.28) | 0;
+      rect(lx - 26, midY + 4, lx + 26, midY + 9, EL.NICHROME);
+      rect(lx - 32, midY + 4, lx - 27, midY + 9, EL.BATTERY);
+      rect(lx - 28, midY - 26, lx - 24, midY + 4, EL.CRUCIBLE);
+      rect(lx + 24, midY - 26, lx + 28, midY + 4, EL.CRUCIBLE);
+      rect(lx - 23, midY - 14, lx - 1, midY + 3, EL.COPPER);
+      rect(lx + 1, midY - 14, lx + 23, midY + 3, EL.TIN);
+
+      // Right: Copper wire bridge leading into C4 + Methane chamber (tap Spark tool on left end!)
+      const rx = (W * 0.72) | 0;
+      rect(rx - 26, midY - 24, rx + 26, midY - 20, EL.WALL);
+      rect(rx - 26, midY + 12, rx + 26, midY + 16, EL.WALL);
+      rect(rx + 22, midY - 24, rx + 26, midY + 16, EL.WALL);
+      rect(rx - 8, midY - 10, rx + 14, midY + 11, EL.C4);
+      rect(rx - 22, midY - 18, rx - 10, midY + 10, EL.METHANE);
+      // Copper trigger wire sticking out to the left
+      rect(rx - 44, midY, rx - 8, midY + 2, EL.COPPER);
+    }
+  }
+];
+
+
+// ============================================================================
+// MOBILE-FIRST SANDBOX UI, TOUCH CONTROLLER & BRUSH ENGINE
+// ============================================================================
+
+(function () {
+  const canvas = document.getElementById('sim-canvas');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const stage = document.getElementById('stage');
+  const inspectorEl = document.getElementById('inspector');
+  const brushRing = document.getElementById('brush-ring');
+
+  const audio = new SandboxAudio();
+
+  // Compute crisp pixel grid matching viewport aspect ratio (~220-260 short axis)
+  function computeGridSize() {
+    const rect = stage.getBoundingClientRect();
+    const cw = Math.max(240, rect.width || window.innerWidth);
+    const ch = Math.max(180, rect.height || (window.innerHeight - 210));
+    const aspect = cw / ch;
+    let gw, gh;
+    if (aspect >= 1) {
+      gh = 190;
+      gw = Math.min(340, Math.max(220, Math.round(gh * aspect)));
+    } else {
+      gw = 210;
+      gh = Math.min(320, Math.max(210, Math.round(gw / aspect)));
+    }
+    return { gw, gh };
+  }
+
+  const { gw, gh } = computeGridSize();
+  canvas.width = gw;
+  canvas.height = gh;
+  const engine = new SandboxEngine(gw, gh, audio);
+
+  // App state
+  const state = {
+    mode: 'paint',         // 'paint' | 'heat' | 'mix' | 'cool' | 'erase' | 'spark' | 'blast'
+    selectedEl: EL.GOLD,
+    activeCat: 'metals',
+    brushSize: 6,
+    searchQuery: '',
+    pointerDown: false,
+    lastGX: -1,
+    lastGY: -1,
+    curGX: -1,
+    curGY: -1,
+  };
+
+  // Expose QA / inspection API
+  window.__SANDBOX__ = {
+    engine,
+    state,
+    EL,
+    ELEMENTS,
+    BASE_ELEMENT_IDS,
+    TOOLS,
+    PRESETS,
+    setMode: (m) => setMode(m),
+    selectElement: (id) => selectElement(id),
+    loadPreset: (id) => loadPreset(id),
+  };
+
+  // ==================== COORDINATE MAPPING ====================
+  function clientToGrid(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    const gx = Math.floor(((clientX - rect.left) / rect.width) * engine.w);
+    const gy = Math.floor(((clientY - rect.top) / rect.height) * engine.h);
+    return {
+      gx: Math.max(0, Math.min(engine.w - 1, gx)),
+      gy: Math.max(0, Math.min(engine.h - 1, gy)),
+    };
+  }
+
+  function updateInspector(gx, gy) {
+    if (gx < 0 || gy < 0 || gx >= engine.w || gy >= engine.h) return;
+    const i = gy * engine.w + gx;
+    const id = engine.mat[i];
+    const t = Math.round(engine.temp[i]);
+    if (id === 0) {
+      inspectorEl.textContent = `Empty · ${t}°C`;
+      return;
+    }
+    const el = ELEMENTS[id];
+    const ph = engine.phase[i] === 1 ? 'Molten' :
+               el.state === STATE_LIQUID ? 'Liquid' :
+               el.state === STATE_GAS ? 'Gas' :
+               el.state === STATE_POWDER ? 'Powder' : 'Solid';
+    inspectorEl.textContent = `${el.name} · ${ph} · ${t}°C`;
+  }
+
+  function updateBrushRing(clientX, clientY, visible) {
+    if (!visible) {
+      brushRing.style.display = 'none';
+      return;
+    }
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = rect.width / engine.w;
+    const pxDiameter = Math.max(8, (state.brushSize * 2 + 1) * scaleX);
+    brushRing.style.display = 'block';
+    brushRing.style.width = pxDiameter + 'px';
+    brushRing.style.height = pxDiameter + 'px';
+    brushRing.style.left = (clientX - rect.left) + 'px';
+    brushRing.style.top = (clientY - rect.top) + 'px';
+    const colors = {
+      paint: '#e8963a',
+      heat:  '#f07a32',
+      mix:   '#dfb05a',
+      cool:  '#cfd4df',
+      erase: '#9a8e82',
+      spark: '#f2ce52',
+      blast: '#dc4e34',
+    };
+    brushRing.style.borderColor = colors[state.mode] || '#e8963a';
+  }
+
+  // ==================== BRESENHAM STROKE APPLICATION ====================
+  function applyAt(gx, gy, vx, vy) {
+    const r = state.brushSize;
+    switch (state.mode) {
+      case 'paint': engine.paintBrush(gx, gy, r, state.selectedEl); break;
+      case 'erase': engine.paintBrush(gx, gy, r, 0); break;
+      case 'heat':  engine.applyHeatBrush(gx, gy, r); break;
+      case 'cool':  engine.applyCoolBrush(gx, gy, r); break;
+      case 'mix':   engine.applyMoveMixBrush(gx, gy, Math.max(4, r), vx, vy); break;
+      case 'spark': engine.applySparkBrush(gx, gy, r); break;
+      case 'blast': engine.explode(gx, gy, Math.max(5, r + 3), 1600); break;
+    }
+  }
+
+  function strokeLine(x0, y0, x1, y1) {
+    const vx = x1 - x0;
+    const vy = y1 - y0;
+    let dx = Math.abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
+    let dy = -Math.abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
+    let err = dx + dy;
+    let steps = 0;
+    while (true) {
+      applyAt(x0, y0, vx, vy);
+      if (x0 === x1 && y0 === y1) break;
+      if (++steps > 400) break;
+      const e2 = 2 * err;
+      if (e2 >= dy) { err += dy; x0 += sx; }
+      if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    audio.ensure();
+    canvas.setPointerCapture(e.pointerId);
+    const { gx, gy } = clientToGrid(e.clientX, e.clientY);
+    state.pointerDown = true;
+    state.lastGX = gx;
+    state.lastGY = gy;
+    state.curGX = gx;
+    state.curGY = gy;
+    applyAt(gx, gy, 0, 0);
+    updateInspector(gx, gy);
+    updateBrushRing(e.clientX, e.clientY, true);
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    const { gx, gy } = clientToGrid(e.clientX, e.clientY);
+    state.curGX = gx;
+    state.curGY = gy;
+    updateInspector(gx, gy);
+    if (e.pointerType === 'mouse' || state.pointerDown) {
+      updateBrushRing(e.clientX, e.clientY, true);
+    }
+    if (!state.pointerDown) return;
+    e.preventDefault();
+    if (state.mode === 'blast') {
+      if (Math.hypot(gx - state.lastGX, gy - state.lastGY) >= 6) {
+        applyAt(gx, gy, 0, 0);
+        state.lastGX = gx;
+        state.lastGY = gy;
+      }
+    } else {
+      strokeLine(state.lastGX, state.lastGY, gx, gy);
+      state.lastGX = gx;
+      state.lastGY = gy;
+    }
+  });
+
+  const endPointer = () => {
+    state.pointerDown = false;
+    updateBrushRing(0, 0, false);
+  };
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', endPointer);
+  canvas.addEventListener('pointerleave', () => { if (!state.pointerDown) updateBrushRing(0, 0, false); });
+
+  // ==================== TOP BAR CONTROLS ====================
+  const btnPlay = document.getElementById('btn-play');
+  const btnStep = document.getElementById('btn-step');
+  const btnHeatView = document.getElementById('btn-heatview');
+  const btnPresets = document.getElementById('btn-presets');
+  const btnClear = document.getElementById('btn-clear');
+  const btnSound = document.getElementById('btn-sound');
+  const presetModal = document.getElementById('preset-modal');
+  const presetList = document.getElementById('preset-list');
+  const btnClosePresets = document.getElementById('btn-close-presets');
+
+  btnPlay.addEventListener('click', () => {
+    engine.paused = !engine.paused;
+    btnPlay.textContent = engine.paused ? 'Play' : 'Pause';
+    btnPlay.classList.toggle('active', engine.paused);
+  });
+
+  btnStep.addEventListener('click', () => {
+    engine.paused = true;
+    btnPlay.textContent = 'Play';
+    btnPlay.classList.add('active');
+    engine.step();
+    engine.render(ctx);
+  });
+
+  btnHeatView.addEventListener('click', () => {
+    engine.heatView = !engine.heatView;
+    btnHeatView.classList.toggle('active', engine.heatView);
+    engine.render(ctx);
+  });
+
+  btnClear.addEventListener('click', () => {
+    engine.clear();
+    engine.render(ctx);
+  });
+
+  btnSound.addEventListener('click', () => {
+    audio.muted = !audio.muted;
+    btnSound.textContent = audio.muted ? 'Muted' : 'SFX';
+    btnSound.classList.toggle('active', audio.muted);
+  });
+
+  function loadPreset(id) {
+    const p = PRESETS.find(x => x.id === id) || PRESETS[0];
+    p.build(engine);
+    engine.render(ctx);
+    presetModal.classList.add('hidden');
+  }
+
+  PRESETS.forEach(p => {
+    const card = document.createElement('button');
+    card.className = 'preset-card';
+    card.innerHTML = `<div class="preset-title">${p.name}</div><div class="preset-desc">${p.desc}</div>`;
+    card.addEventListener('click', () => loadPreset(p.id));
+    presetList.appendChild(card);
+  });
+
+  btnPresets.addEventListener('click', () => presetModal.classList.remove('hidden'));
+  btnClosePresets.addEventListener('click', () => presetModal.classList.add('hidden'));
+  presetModal.addEventListener('click', (e) => {
+    if (e.target === presetModal) presetModal.classList.add('hidden');
+  });
+
+  // ==================== ONE-TAP MODE BAR & BRUSH SIZE ====================
+  const modeButtons = document.querySelectorAll('.mode-btn');
+  const activeBadge = document.getElementById('active-badge');
+  const activeSwatch = document.getElementById('active-swatch');
+  const activeLabel = document.getElementById('active-label');
+
+  function updateActiveBadge() {
+    if (state.mode === 'paint') {
+      const el = ELEMENTS[state.selectedEl];
+      activeSwatch.style.background = `rgb(${el.color[0]},${el.color[1]},${el.color[2]})`;
+      activeLabel.textContent = el.name;
+    } else {
+      const names = { heat: 'Heat Up', mix: 'Move / Mix', cool: 'Cool Down', erase: 'Eraser', spark: 'Spark', blast: 'Blast' };
+      const cols = { heat: '#e87a32', mix: '#d8a64c', cool: '#bfc6d6', erase: '#7a7066', spark: '#f2ce52', blast: '#dc4e34' };
+      activeSwatch.style.background = cols[state.mode] || '#e8963a';
+      activeLabel.textContent = names[state.mode] || state.mode;
+    }
+  }
+
+  function setMode(m) {
+    state.mode = m;
+    modeButtons.forEach(b => b.classList.toggle('active', b.dataset.mode === m));
+    updateActiveBadge();
+  }
+
+  modeButtons.forEach(b => {
+    b.addEventListener('click', () => setMode(b.dataset.mode));
+  });
+
+  const sizeButtons = document.querySelectorAll('.size-btn');
+  sizeButtons.forEach(b => {
+    b.addEventListener('click', () => {
+      state.brushSize = parseInt(b.dataset.size, 10);
+      sizeButtons.forEach(x => x.classList.toggle('active', x === b));
+    });
+  });
+
+  // ==================== CATEGORY TABS, SEARCH & ELEMENT PALETTE ====================
+  const catTabsEl = document.getElementById('cat-tabs');
+  const elGridEl = document.getElementById('el-grid');
+  const searchInput = document.getElementById('el-search');
+
+  function selectElement(id) {
+    state.selectedEl = id;
+    setMode('paint');
+    renderElementGrid();
+  }
+
+  function renderCatTabs() {
+    catTabsEl.innerHTML = '';
+    CATEGORIES.forEach(c => {
+      const btn = document.createElement('button');
+      btn.className = 'cat-tab' + (state.activeCat === c.id && !state.searchQuery ? ' active' : '');
+      btn.textContent = c.label;
+      btn.addEventListener('click', () => {
+        state.activeCat = c.id;
+        state.searchQuery = '';
+        searchInput.value = '';
+        renderCatTabs();
+        renderElementGrid();
+      });
+      catTabsEl.appendChild(btn);
+    });
+  }
+
+  function renderElementGrid() {
+    elGridEl.innerHTML = '';
+    const q = state.searchQuery.trim().toLowerCase();
+
+    if (!q && state.activeCat === 'tools') {
+      TOOLS.forEach(t => {
+        const modeMap = { HEAT: 'heat', FREEZE: 'cool', SPARK: 'spark', BLAST: 'blast', STIR: 'mix', ERASER: 'erase' };
+        const m = modeMap[t.key] || 'paint';
+        const btn = document.createElement('button');
+        btn.className = 'el-pill' + (state.mode === m ? ' selected' : '');
+        btn.innerHTML = `<span class="swatch" style="background:rgb(${t.color[0]},${t.color[1]},${t.color[2]})"></span><span>${t.name}</span>`;
+        btn.title = t.desc;
+        btn.addEventListener('click', () => { setMode(m); renderElementGrid(); });
+        elGridEl.appendChild(btn);
+      });
+      return;
+    }
+
+    const list = BASE_ELEMENT_IDS.filter(id => {
+      const el = ELEMENTS[id];
+      if (!el) return false;
+      if (q) return el.name.toLowerCase().includes(q) || el.cat.toLowerCase().includes(q);
+      return el.cat === state.activeCat;
+    });
+
+    list.forEach(id => {
+      const el = ELEMENTS[id];
+      const btn = document.createElement('button');
+      btn.className = 'el-pill' + (state.mode === 'paint' && state.selectedEl === id ? ' selected' : '');
+      btn.innerHTML = `<span class="swatch" style="background:rgb(${el.color[0]},${el.color[1]},${el.color[2]})"></span><span>${el.short}</span>`;
+      btn.title = el.desc;
+      btn.addEventListener('click', () => selectElement(id));
+      elGridEl.appendChild(btn);
+    });
+  }
+
+  searchInput.addEventListener('input', () => {
+    state.searchQuery = searchInput.value;
+    renderCatTabs();
+    renderElementGrid();
+  });
+
+  // Initialize UI & default Gold & Iron Smelter preset
+  renderCatTabs();
+  renderElementGrid();
+  setMode('paint');
+  loadPreset('smelter');
+
+  // ==================== 60FPS ANIMATION LOOP ====================
+  function tick() {
+    // Continuous hold-to-apply for Heat / Cool / Paint / Erase while finger stays held down
+    if (state.pointerDown && state.curGX >= 0 && state.mode !== 'blast' && state.mode !== 'mix') {
+      applyAt(state.curGX, state.curGY, 0, 0);
+    }
+    if (!engine.paused) {
+      engine.step();
+    }
+    engine.render(ctx);
+    if (state.curGX >= 0) updateInspector(state.curGX, state.curGY);
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+})();
+
+</script>
+</body>
+</html>

@@ -1,0 +1,238 @@
+// ============================================================================
+// BUILT-IN SANDBOX SCENE PRESETS
+// ============================================================================
+
+const PRESETS = [
+  {
+    id: 'smelter',
+    name: 'Gold & Iron Smelter',
+    desc: 'Crucible furnace melting Gold & Iron into Auric Iron + hand-mix bowl.',
+    build(eng) {
+      eng.clear();
+      const W = eng.w, H = eng.h;
+      const rect = (x0, y0, x1, y1, id, ph = 0, t = null) => {
+        for (let y = Math.max(0, y0 | 0); y <= Math.min(H - 1, y1 | 0); y++)
+          for (let x = Math.max(0, x0 | 0); x <= Math.min(W - 1, x1 | 0); x++)
+            eng.setCell(x, y, id, ph, t);
+      };
+
+      // Left bowl: Crucible pot with Gold & Iron ingots ready to Heat / Move-Mix / Cool by hand!
+      const bx = (W * 0.25) | 0, by = (H * 0.62) | 0, bw = Math.min(46, (W * 0.22) | 0), bh = 36;
+      rect(bx - bw, by, bx + bw, by + 5, EL.CRUCIBLE);
+      rect(bx - bw, by - bh, bx - bw + 5, by + 5, EL.CRUCIBLE);
+      rect(bx + bw - 5, by - bh, bx + bw, by + 5, EL.CRUCIBLE);
+      // Gold on left, Iron on right inside the bowl
+      rect(bx - bw + 7, by - 18, bx - 1, by - 1, EL.GOLD);
+      rect(bx + 1, by - 18, bx + bw - 7, by - 1, EL.IRON);
+
+      // Right furnace: Live automated Heater smelting Gold + Iron -> Auric Iron pouring onto Cooler!
+      const fx = (W * 0.72) | 0, fy = (H * 0.48) | 0, fw = Math.min(40, (W * 0.19) | 0);
+      rect(fx - fw, fy, fx + fw, fy + 4, EL.HEATER);
+      rect(fx - fw - 4, fy - 34, fx - fw, fy + 5, EL.INSULATOR);
+      rect(fx + fw, fy - 34, fx + fw + 4, fy + 5, EL.INSULATOR);
+      // Leave a small drip spout in center of furnace
+      rect(fx - 2, fy, fx + 2, fy + 4, 0);
+      // Molten & heating Gold + Iron inside furnace
+      rect(fx - fw + 2, fy - 20, fx - 1, fy - 2, EL.GOLD, 1, 1650);
+      rect(fx + 1, fy - 20, fx + fw - 2, fy - 2, EL.IRON, 1, 1680);
+
+      // Cooler ingot mold below the spout
+      const my = Math.min(H - 12, fy + 48);
+      rect(fx - 34, my, fx + 34, my + 5, EL.COOLER);
+      rect(fx - 34, my - 18, fx - 30, my + 5, EL.CRUCIBLE);
+      rect(fx + 30, my - 18, fx + 34, my + 5, EL.CRUCIBLE);
+    }
+  },
+  {
+    id: 'volcano',
+    name: 'Volcano & Ocean',
+    desc: 'Erupting Magma & Lava pouring into a deep Water ocean.',
+    build(eng) {
+      eng.clear();
+      const W = eng.w, H = eng.h;
+      const vx = (W * 0.30) | 0;
+      const baseH = (H * 0.86) | 0;
+      // Seabed & floor
+      for (let x = 0; x < W; x++) {
+        for (let y = baseH; y < H; y++) eng.setCell(x, y, EL.STONE);
+      }
+      // Ocean on right
+      for (let x = (W * 0.45) | 0; x < W; x++) {
+        for (let y = (H * 0.62) | 0; y < baseH; y++) eng.setCell(x, y, EL.WATER);
+      }
+      // Volcano cone on left
+      for (let y = (H * 0.28) | 0; y < baseH; y++) {
+        const progress = (y - (H * 0.28)) / (baseH - (H * 0.28));
+        const halfW = (10 + progress * (W * 0.26)) | 0;
+        for (let x = Math.max(0, vx - halfW); x <= Math.min(W - 1, vx + halfW); x++) {
+          const dist = Math.abs(x - vx);
+          if (dist < 6 + progress * 5) {
+            eng.setCell(x, y, y < H * 0.45 ? EL.LAVA : EL.MAGMA);
+          } else {
+            eng.setCell(x, y, Math.random() < 0.7 ? EL.BASALT : EL.STONE);
+          }
+        }
+      }
+      // Lava clone at base of caldera for continuous eruption
+      for (let x = vx - 4; x <= vx + 4; x++) {
+        eng.setCell(x, baseH - 2, EL.CLONE);
+        eng.cloneMat[(baseH - 2) * W + x] = EL.LAVA;
+      }
+      // Clouds overhead
+      for (let x = (W * 0.52) | 0; x < (W * 0.88) | 0; x++) {
+        for (let y = 10; y < 18; y++) if (Math.random() < 0.6) eng.setCell(x, y, EL.CLOUD);
+      }
+    }
+  },
+  {
+    id: 'acidlab',
+    name: 'Acid Chemistry Lab',
+    desc: 'Aqua Regia over Gold, HF Acid over Glass, and HCl over Limestone.',
+    build(eng) {
+      eng.clear();
+      const W = eng.w, H = eng.h;
+      const rect = (x0, y0, x1, y1, id) => {
+        for (let y = Math.max(0, y0 | 0); y <= Math.min(H - 1, y1 | 0); y++)
+          for (let x = Math.max(0, x0 | 0); x <= Math.min(W - 1, x1 | 0); x++)
+            eng.setCell(x, y, id);
+      };
+
+      const shelfY = (H * 0.44) | 0;
+      const floorY = (H * 0.82) | 0;
+      rect(0, floorY, W - 1, H - 1, EL.WALL);
+
+      // 3 Beakers
+      const xs = [(W * 0.20) | 0, (W * 0.50) | 0, (W * 0.80) | 0];
+      const bw = Math.min(26, (W * 0.12) | 0);
+
+      // Beaker 1: Glass holding Aqua Regia above a Gold ingot
+      rect(xs[0] - bw, shelfY - 32, xs[0] - bw + 3, shelfY, EL.GLASS);
+      rect(xs[0] + bw - 3, shelfY - 32, xs[0] + bw, shelfY, EL.GLASS);
+      rect(xs[0] - bw, shelfY, xs[0] + bw, shelfY + 3, EL.GLASS);
+      rect(xs[0] - bw + 4, shelfY - 24, xs[0] + bw - 4, shelfY - 1, EL.AQUA_REGIA);
+      rect(xs[0] - bw, floorY - 16, xs[0] + bw, floorY - 1, EL.GOLD);
+
+      // Beaker 2: Wall holding HF Acid above a Glass slab!
+      rect(xs[1] - bw, shelfY - 32, xs[1] - bw + 3, shelfY, EL.WALL);
+      rect(xs[1] + bw - 3, shelfY - 32, xs[1] + bw, shelfY, EL.WALL);
+      rect(xs[1] - bw, shelfY, xs[1] + bw, shelfY + 3, EL.GLASS);
+      rect(xs[1] - bw + 4, shelfY - 24, xs[1] + bw - 4, shelfY - 1, EL.HF_ACID);
+      rect(xs[1] - bw, floorY - 16, xs[1] + bw, floorY - 1, EL.QUARTZ);
+
+      // Beaker 3: Glass holding HCl Acid above Limestone & Iron
+      rect(xs[2] - bw, shelfY - 32, xs[2] - bw + 3, shelfY, EL.GLASS);
+      rect(xs[2] + bw - 3, shelfY - 32, xs[2] + bw, shelfY, EL.GLASS);
+      rect(xs[2] - bw, shelfY, xs[2] + bw, shelfY + 3, EL.GLASS);
+      rect(xs[2] - bw + 4, shelfY - 24, xs[2] + bw - 4, shelfY - 1, EL.HCL_ACID);
+      rect(xs[2] - bw, floorY - 16, xs[2] - 1, floorY - 1, EL.LIMESTONE);
+      rect(xs[2] + 1, floorY - 16, xs[2] + bw, floorY - 1, EL.IRON);
+    }
+  },
+  {
+    id: 'vault',
+    name: 'Fuse & TNT Vault',
+    desc: 'Concrete bunker packed with TNT, Gunpowder & a lit Fuse racing in!',
+    build(eng) {
+      eng.clear();
+      const W = eng.w, H = eng.h;
+      const rect = (x0, y0, x1, y1, id) => {
+        for (let y = Math.max(0, y0 | 0); y <= Math.min(H - 1, y1 | 0); y++)
+          for (let x = Math.max(0, x0 | 0); x <= Math.min(W - 1, x1 | 0); x++)
+            eng.setCell(x, y, id);
+      };
+      const fy = (H * 0.80) | 0;
+      rect(0, fy, W - 1, H - 1, EL.STONE);
+
+      const vx = (W * 0.62) | 0, vw = Math.min(48, (W * 0.24) | 0), vh = 54;
+      rect(vx - vw, fy - vh, vx + vw, fy - vh + 5, EL.CONCRETE);
+      rect(vx - vw, fy - vh, vx - vw + 5, fy, EL.CONCRETE);
+      rect(vx + vw - 5, fy - vh, vx + vw, fy, EL.CONCRETE);
+      // Glass window on top
+      rect(vx - 16, fy - vh, vx + 16, fy - vh + 5, EL.GLASS);
+
+      // Inside: TNT + Gunpowder + Nitroglycerin
+      rect(vx - vw + 8, fy - 24, vx - 4, fy - 1, EL.TNT);
+      rect(vx + 4, fy - 24, vx + vw - 8, fy - 1, EL.GUNPOWDER);
+      rect(vx - 12, fy - 38, vx + 12, fy - 26, EL.NITROGLYCERIN);
+
+      // Fuse leading from left through a hole into the vault
+      const fuseY = fy - 12;
+      rect(vx - vw, fuseY - 2, vx - vw + 6, fuseY + 2, 0);
+      for (let x = (W * 0.14) | 0; x <= vx - vw + 12; x++) {
+        eng.setCell(x, fuseY, EL.FUSE);
+        eng.setCell(x, fuseY + 1, EL.FUSE);
+      }
+      // Light the left end of the fuse!
+      eng.setCell((W * 0.14) | 0, fuseY - 1, EL.FIRE, 0, 950);
+      eng.temp[fuseY * W + ((W * 0.14) | 0)] = 600;
+    }
+  },
+  {
+    id: 'terrarium',
+    name: 'Living Terrarium',
+    desc: 'Soil, Water pool, sprouting Seeds, rain Clouds & busy Ants.',
+    build(eng) {
+      eng.clear();
+      const W = eng.w, H = eng.h;
+      const groundY = (H * 0.72) | 0;
+      for (let x = 0; x < W; x++) {
+        const wave = Math.round(Math.sin(x * 0.04) * 6);
+        const gy = groundY + wave;
+        for (let y = gy; y < H; y++) {
+          eng.setCell(x, y, y > gy + 18 ? EL.STONE : EL.SOIL);
+        }
+      }
+      // Water pond in the middle
+      for (let x = (W * 0.36) | 0; x < (W * 0.64) | 0; x++) {
+        for (let y = groundY - 4; y < groundY + 14; y++) {
+          if (y < H - 4) eng.setCell(x, y, EL.WATER);
+        }
+      }
+      // Seeds along the banks
+      for (let k = 0; k < 10; k++) {
+        const sx = ((W * (0.14 + k * 0.08)) | 0);
+        if (sx < W * 0.35 || sx > W * 0.65) eng.setCell(sx, groundY - 12, EL.SEED);
+      }
+      // Rain clouds
+      for (let x = (W * 0.15) | 0; x < (W * 0.85) | 0; x++) {
+        for (let y = 12; y < 20; y++) if (Math.random() < 0.55) eng.setCell(x, y, EL.CLOUD);
+      }
+      // Ants & Sugar pile
+      for (let k = 0; k < 12; k++) eng.setCell((W * 0.22 + k) | 0, groundY - 16, EL.ANT);
+      for (let k = 0; k < 14; k++) eng.setCell((W * 0.78 + (k % 5)) | 0, groundY - 14 - (k / 5 | 0), EL.SUGAR);
+    }
+  },
+  {
+    id: 'circuit',
+    name: 'Electric C4 & Bronze',
+    desc: 'Copper wire circuit ready to spark C4 + Nichrome Bronze smelter.',
+    build(eng) {
+      eng.clear();
+      const W = eng.w, H = eng.h;
+      const rect = (x0, y0, x1, y1, id) => {
+        for (let y = Math.max(0, y0 | 0); y <= Math.min(H - 1, y1 | 0); y++)
+          for (let x = Math.max(0, x0 | 0); x <= Math.min(W - 1, x1 | 0); x++)
+            eng.setCell(x, y, id);
+      };
+      const midY = (H * 0.60) | 0;
+      // Left: Battery -> Nichrome coil under a Crucible with Copper & Tin -> Bronze!
+      const lx = (W * 0.28) | 0;
+      rect(lx - 26, midY + 4, lx + 26, midY + 9, EL.NICHROME);
+      rect(lx - 32, midY + 4, lx - 27, midY + 9, EL.BATTERY);
+      rect(lx - 28, midY - 26, lx - 24, midY + 4, EL.CRUCIBLE);
+      rect(lx + 24, midY - 26, lx + 28, midY + 4, EL.CRUCIBLE);
+      rect(lx - 23, midY - 14, lx - 1, midY + 3, EL.COPPER);
+      rect(lx + 1, midY - 14, lx + 23, midY + 3, EL.TIN);
+
+      // Right: Copper wire bridge leading into C4 + Methane chamber (tap Spark tool on left end!)
+      const rx = (W * 0.72) | 0;
+      rect(rx - 26, midY - 24, rx + 26, midY - 20, EL.WALL);
+      rect(rx - 26, midY + 12, rx + 26, midY + 16, EL.WALL);
+      rect(rx + 22, midY - 24, rx + 26, midY + 16, EL.WALL);
+      rect(rx - 8, midY - 10, rx + 14, midY + 11, EL.C4);
+      rect(rx - 22, midY - 18, rx - 10, midY + 10, EL.METHANE);
+      // Copper trigger wire sticking out to the left
+      rect(rx - 44, midY, rx - 8, midY + 2, EL.COPPER);
+    }
+  }
+];
