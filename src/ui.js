@@ -121,6 +121,8 @@
     resetView: () => resetView(),
     clientToGrid: (cx, cy) => clientToGrid(cx, cy),
     fire: (kind, x0, y0, dx, dy) => engine.fireWeapon(kind, x0, y0, dx, dy),
+    undo: () => engine.undo(),
+    setShape: (sh) => { state.shape = sh; },
   };
 
   // ==================== COORDINATE MAPPING ====================
@@ -232,12 +234,18 @@
 
   // ==================== GUN AIM / FIRE ====================
   let gunAim = null;
-  function isGunMode(m) { return m === 'rifle' || m === 'shotgun' || m === 'railgun'; }
+  function isGunMode(m) { return m === 'rifle' || m === 'shotgun' || m === 'railgun' || m === 'rpg' || m === 'meteor' || m === 'nuke'; }
   function cancelGun() { gunAim = null; engine.aim = null; }
   function fireGun() {
     const a = gunAim;
     cancelGun();
     if (!a || !isGunMode(state.mode)) return;
+    engine.pushUndo();
+    if (state.mode === 'nuke') { engine.fireWeapon('nuke', a.egx, a.egy, 0, 0); return; }
+    if (state.mode === 'meteor' && Math.hypot(a.ecx - a.cx, a.ecy - a.cy) < 8) {
+      const mx = Math.max(1, Math.min(engine.w - 2, a.gx + (a.gx < engine.w / 2 ? 40 : -40)));
+      engine.fireWeapon('meteor', mx, 1, a.gx - mx, a.gy - 1); return;
+    }
     const dpx = Math.hypot(a.ecx - a.cx, a.ecy - a.cy);
     if (dpx < 8 || (a.egx === a.gx && a.egy === a.gy)) {
       const W = engine.w;
@@ -249,7 +257,15 @@
     }
   }
 
+  let shapeDrag = null;
+  function finishShape() {
+    const sp = engine.shapePreview;
+    shapeDrag = null; engine.shapePreview = null;
+    if (!sp) return;
+    engine.stampShape(sp, state.mode === 'erase' ? 0 : state.selectedEl, Math.max(0, Math.min(3, state.brushSize >> 2)));
+  }
   function resetAllGestures() {
+    shapeDrag = null; engine.shapePreview = null;
     isPinching = false;
     wasPinching = false;
     isPanning = false;
@@ -309,6 +325,13 @@
 
     // Armed tool/element: apply cleanly!
     isPanning = false;
+    engine.pushUndo();
+    if (state.shape !== 'free' && (state.mode === 'paint' || state.mode === 'erase')) {
+      shapeDrag = { x0: gx, y0: gy };
+      engine.shapePreview = { shape: state.shape, x0: gx, y0: gy, x1: gx, y1: gy };
+      state.pointerDown = false;
+      return;
+    }
     state.pointerDown = true;
     state.lastGX = gx;
     state.lastGY = gy;
@@ -326,6 +349,11 @@
     if (gunAim) {
       gunAim.egx = gx; gunAim.egy = gy; gunAim.ecx = clientX; gunAim.ecy = clientY;
       if (Math.hypot(clientX - gunAim.cx, clientY - gunAim.cy) >= 8) engine.aim = { x0: gunAim.gx, y0: gunAim.gy, x1: gx, y1: gy };
+      return;
+    }
+
+    if (shapeDrag) {
+      engine.shapePreview = { shape: state.shape, x0: shapeDrag.x0, y0: shapeDrag.y0, x1: gx, y1: gy };
       return;
     }
 
@@ -365,6 +393,7 @@
       state.pointerDown = false;
       isPanning = false;
       isPinching = true;
+      shapeDrag = null; engine.shapePreview = null;
       wasPinching = true;
       cancelGun();
       updateBrushRing(0, 0, false);
@@ -421,6 +450,7 @@
     const n = e.touches.length;
     if (n === 0) {
       if (gunAim && !wasPinching) fireGun();
+      if (shapeDrag && !wasPinching) finishShape();
       resetAllGestures();
     } else if (n === 1) {
       // One finger lifted from a 2-finger pinch — stop pinching, stay quiet until 0 touches!
@@ -466,6 +496,7 @@
     if (e.pointerType === 'touch') return;
     if (e.pointerId === activeMousePointerId) {
       if (gunAim) fireGun();
+      if (shapeDrag) finishShape();
       state.pointerDown = false;
       isPanning = false;
       activeMousePointerId = null;
@@ -674,9 +705,9 @@
       if (el.id === EL.SWITCH) badges.push({ t: 'Tap to Toggle', c: 'elec' });
       infoDescEl.textContent = el.desc || '';
     } else {
-      const toolKeyMap = { heat: 'HEAT', cool: 'FREEZE', spark: 'SPARK', blast: 'BLAST', mix: 'STIR', erase: 'ERASER', lightning: 'LIGHTNING', rifle: 'RIFLE', shotgun: 'SHOTGUN', railgun: 'RAILGUN' };
+      const toolKeyMap = { heat: 'HEAT', cool: 'FREEZE', spark: 'SPARK', blast: 'BLAST', mix: 'STIR', erase: 'ERASER', lightning: 'LIGHTNING', rifle: 'RIFLE', shotgun: 'SHOTGUN', railgun: 'RAILGUN', rpg: 'RPG', meteor: 'METEOR', nuke: 'NUKE' };
       const tool = TOOLS.find(t => t.key === toolKeyMap[state.mode]);
-      const names = { heat: 'Heat Up', mix: 'Move / Mix', cool: 'Cool Down', erase: 'Eraser', spark: 'Spark', blast: 'Blast', lightning: 'Lightning', rifle: 'Rifle', shotgun: 'Shotgun', railgun: 'Railgun' };
+      const names = { heat: 'Heat Up', mix: 'Move / Mix', cool: 'Cool Down', erase: 'Eraser', spark: 'Spark', blast: 'Blast', lightning: 'Lightning', rifle: 'Rifle', shotgun: 'Shotgun', railgun: 'Railgun', rpg: 'RPG', meteor: 'Meteor', nuke: 'Nuke' };
       infoNameEl.textContent = names[state.mode] || (tool ? tool.name : state.mode);
       if (state.mode === 'heat') badges.push({ t: '+40°C/frame', c: 'hot' });
       else if (state.mode === 'cool') badges.push({ t: '-40°C/frame', c: 'cold' });
@@ -700,8 +731,8 @@
       activeSwatch.style.background = `rgb(${el.color[0]},${el.color[1]},${el.color[2]})`;
       activeLabel.textContent = el.name;
     } else {
-      const names = { heat: 'Heat Up', mix: 'Move / Mix', cool: 'Cool Down', erase: 'Eraser', spark: 'Spark', blast: 'Blast', lightning: 'Lightning', rifle: 'Rifle', shotgun: 'Shotgun', railgun: 'Railgun' };
-      const cols = { heat: '#e87a32', mix: '#d8a64c', cool: '#bfc6d6', erase: '#7a7066', spark: '#f2ce52', blast: '#dc4e34', lightning: '#f4d268', rifle: '#c49648', shotgun: '#b0623a', railgun: '#e86034' };
+      const names = { heat: 'Heat Up', mix: 'Move / Mix', cool: 'Cool Down', erase: 'Eraser', spark: 'Spark', blast: 'Blast', lightning: 'Lightning', rifle: 'Rifle', shotgun: 'Shotgun', railgun: 'Railgun', rpg: 'RPG', meteor: 'Meteor', nuke: 'Nuke' };
+      const cols = { heat: '#e87a32', mix: '#d8a64c', cool: '#bfc6d6', erase: '#7a7066', spark: '#f2ce52', blast: '#dc4e34', lightning: '#f4d268', rifle: '#c49648', shotgun: '#b0623a', railgun: '#e86034', rpg: '#cc7838', meteor: '#de5c28', nuke: '#e2963c' };
       activeSwatch.style.background = cols[state.mode] || '#e8963a';
       activeLabel.textContent = names[state.mode] || state.mode;
     }
@@ -741,6 +772,16 @@
   }
 
   const btnFill = document.getElementById('btn-fill');
+  state.shape = 'free';
+  const btnShape = document.getElementById('btn-shape');
+  if (btnShape) btnShape.addEventListener('click', () => {
+    state.shape = state.shape === 'free' ? 'line' : state.shape === 'line' ? 'box' : 'free';
+    btnShape.textContent = state.shape === 'free' ? 'Free' : state.shape === 'line' ? 'Line' : 'Box';
+    btnShape.classList.toggle('active', state.shape !== 'free');
+  });
+  const btnUndo = document.getElementById('btn-undo');
+  if (btnUndo) btnUndo.addEventListener('click', () => { if (engine.undo()) engine.render(ctx); });
+
   state.fillOnly = false;
   if (btnFill) {
     btnFill.addEventListener('click', () => {
@@ -793,7 +834,7 @@
 
     if (!q && state.activeCat === 'tools') {
       TOOLS.forEach(t => {
-        const modeMap = { HEAT: 'heat', FREEZE: 'cool', SPARK: 'spark', BLAST: 'blast', STIR: 'mix', ERASER: 'erase', LIGHTNING: 'lightning', RIFLE: 'rifle', SHOTGUN: 'shotgun', RAILGUN: 'railgun' };
+        const modeMap = { HEAT: 'heat', FREEZE: 'cool', SPARK: 'spark', BLAST: 'blast', STIR: 'mix', ERASER: 'erase', LIGHTNING: 'lightning', RIFLE: 'rifle', SHOTGUN: 'shotgun', RAILGUN: 'railgun', RPG: 'rpg', METEOR: 'meteor', NUKE: 'nuke' };
         const m = modeMap[t.key] || 'paint';
         const btn = document.createElement('button');
         btn.className = 'el-pill' + (state.mode === m ? ' selected' : '');

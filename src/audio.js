@@ -172,3 +172,6 @@ class SandboxAudio {
     src.start();
   }
 }
+
+SandboxAudio.prototype.playRocketLaunch = function () { this._shot(320, 70, 0.35, 0.08, 700, 0.4, 0.1, 'sawtooth'); };
+SandboxAudio.prototype.playExplosion = function (big) { this._shot(90, 28, big ? 1.4 : 0.6, 0.2, 400, big ? 1.6 : 0.7, big ? 0.3 : 0.2); };

@@ -357,3 +357,119 @@ const PRESETS = [
     }
   },
 ];
+
+// ==================== v2.4 PRESETS: Testing Range & Mini City ====================
+PRESETS.push(
+  {
+    id: 'range',
+    name: 'Testing Range',
+    desc: 'Wired Auto-Turret & Remote C4 on Switches (tap to unleash!), glass tank, brick bunker & 3 Dummies.',
+    build(eng) {
+      eng.clear();
+      const W = eng.w, H = eng.h;
+      const rect = (x0, y0, x1, y1, id) => {
+        for (let y = Math.max(0, y0 | 0); y <= Math.min(H - 1, y1 | 0); y++)
+          for (let x = Math.max(0, x0 | 0); x <= Math.min(W - 1, x1 | 0); x++) eng.setCell(x, y, id);
+      };
+      const g = H - 14;
+      rect(0, g, W - 1, H - 1, EL.STONE);
+      rect(0, g - 2, W - 1, g - 1, EL.SAND);
+      // Turret circuit: Battery -> Red Wire -> Switch -> Red Wire -> Turret (on a brick stand)
+      const ty = g - 26;
+      rect(2, ty - 3, 6, ty + 3, EL.BATTERY);
+      rect(7, ty - 1, 12, ty, EL.WIRE);
+      rect(13, ty - 3, 18, ty + 3, EL.SWITCH);
+      rect(19, ty - 1, 22, ty, EL.WIRE);
+      rect(23, ty - 3, 27, ty + 2, EL.TURRET);
+      rect(2, ty + 4, 27, g - 3, EL.BRICK);
+      // Glass water tank
+      const gx0 = (W * 0.30) | 0, gx1 = (W * 0.44) | 0;
+      rect(gx0, g - 30, gx0 + 1, g - 3, EL.GLASS);
+      rect(gx1 - 1, g - 30, gx1, g - 3, EL.GLASS);
+      rect(gx0, g - 4, gx1, g - 3, EL.GLASS);
+      rect(gx0 + 2, g - 24, gx1 - 2, g - 5, EL.WATER);
+      // Brick bunker
+      const bx0 = (W * 0.52) | 0, bx1 = (W * 0.86) | 0, by0 = g - 44;
+      rect(bx0, by0, bx1, g - 3, EL.BRICK);
+      rect(bx0 + 4, by0 + 5, bx1 - 4, g - 3, 0);
+      // Remote C4 against the back wall, Blue Wire out through the roof to Switch 2 + Battery 2
+      rect(bx1 - 12, g - 10, bx1 - 5, g - 3, EL.REMOTE_C4);
+      rect(bx1 - 9, by0 + 5, bx1 - 8, g - 11, EL.BLUE_WIRE);
+      rect(bx1 - 9, by0 - 1, bx1 - 8, by0 + 4, EL.BLUE_WIRE);
+      rect(bx1 - 9, by0 - 3, W - 12, by0 - 2, EL.BLUE_WIRE);
+      rect(W - 11, by0 - 6, W - 7, by0 + 1, EL.SWITCH);
+      rect(W - 6, by0 - 3, W - 5, by0 - 2, EL.BLUE_WIRE);
+      rect(W - 4, by0 - 6, W - 2, by0 + 1, EL.BATTERY);
+      rect(W - 11, by0 + 2, W - 2, g - 3, EL.STONE);
+      // 3 Dummies: two inside, one on the roof
+      eng.spawnDummy(bx0 + 10, g - 4);
+      eng.spawnDummy(bx0 + 26, g - 4);
+      eng.spawnDummy(bx0 + 14, by0 - 1);
+    }
+  },
+  {
+    id: 'city',
+    name: 'Mini City',
+    desc: 'Destructible pixel skyline: towers, fuel depot, bridge over a harbor & 6 Dummies. Bring the Meteor & Nuke!',
+    build(eng) {
+      eng.clear();
+      const W = eng.w, H = eng.h;
+      const rect = (x0, y0, x1, y1, id, t = null) => {
+        for (let y = Math.max(0, y0 | 0); y <= Math.min(H - 1, y1 | 0); y++)
+          for (let x = Math.max(0, x0 | 0); x <= Math.min(W - 1, x1 | 0); x++) eng.setCell(x, y, id, 0, t);
+      };
+      const g = H - 16;
+      rect(0, g, W - 1, H - 1, EL.STONE);
+      rect(0, g, W - 1, g + 2, EL.ASPHALT);
+      // Harbor / river
+      const rx0 = (W * 0.42) | 0, rx1 = (W * 0.58) | 0;
+      rect(rx0, g, rx1, H - 4, 0);
+      rect(rx0, H - 6, rx1, H - 4, EL.SAND);
+      rect(rx0, g + 4, rx1, H - 7, EL.WATER);
+      for (let k = 0; k < 4; k++) { const fx = rx0 + 5 + k * (((rx1 - rx0 - 10) / 3) | 0); eng.setCell(fx, g + 7 + (k % 2) * 3, EL.FISH); }
+      // Steel bridge with arch supports
+      rect(rx0 - 2, g - 2, rx1 + 2, g - 1, EL.STEEL);
+      for (let x = rx0 + 4; x <= rx1 - 4; x += 6) rect(x, g, x, g + 3, EL.STEEL);
+      // Buildings
+      const tower = (x0, w, h, kind) => {
+        const top = g - h;
+        if (kind === 'glass') {
+          rect(x0, top, x0 + w - 1, g - 1, EL.GLASS);
+          for (let y = top; y < g; y += 6) rect(x0, y, x0 + w - 1, y, EL.STEEL);
+          rect(x0, top, x0, g - 1, EL.STEEL); rect(x0 + w - 1, top, x0 + w - 1, g - 1, EL.STEEL);
+          rect(x0 + (w >> 1), top - 6, x0 + (w >> 1), top - 1, EL.STEEL);
+        } else {
+          const m = kind === 'stone' ? EL.STONE : EL.BRICK;
+          rect(x0, top, x0 + w - 1, g - 1, m);
+          // lit amber lamp windows (wired from a hidden battery in the basement)
+          let lampRows = [];
+          for (let y = top + 3; y < g - 4; y += 5) { lampRows.push(y); for (let x = x0 + 2; x < x0 + w - 2; x += 3) rect(x, y, x + 1, y + 1, EL.LAMP); rect(x0 + 2, y, x0 + w - 3, y, EL.LAMP); }
+          rect(x0 + 1, top + 3, x0 + 1, g - 3, EL.WIRE);
+          rect(x0 + 1, g - 2, x0 + 2, g - 1, EL.BATTERY);
+        }
+      };
+      const L = [
+        [2, 16, 46, 'brick'], [20, 14, 74, 'glass'], [36, 12, 34, 'stone'], [50, 14, 58, 'brick'],
+      ];
+      const scale = (rx0 - 4) / 66;
+      for (const [x, w, h, k] of L) tower((x * scale) | 0, Math.max(9, (w * scale) | 0), Math.min(g - 30, h), k);
+      const R = [[2, 14, 66, 'glass'], [18, 12, 40, 'brick'], [32, 16, 86, 'glass']];
+      const scaleR = (W - rx1 - 30) / 50;
+      for (const [x, w, h, k] of R) tower(rx1 + 4 + ((x * scaleR) | 0), Math.max(9, (w * scaleR) | 0), Math.min(g - 30, h), k);
+      // Fuel depot: steel tank with Oil + Propane at the far right
+      const fx0 = W - 24, fx1 = W - 3;
+      rect(fx0, g - 22, fx1, g - 1, EL.STEEL);
+      rect(fx0 + 2, g - 20, fx1 - 2, g - 2, EL.OIL);
+      rect(fx0 + 2, g - 20, fx1 - 2, g - 15, EL.PROPANE);
+      // 6 Dummies: street, bridge & rooftops
+      const dx = [(rx0 * 0.3) | 0, (rx0 * 0.75) | 0, (rx0 + rx1) >> 1, rx1 + 8];
+      eng.spawnDummy(4 + ((L[0][0] * scale) | 0) + 6, g - 47);
+      eng.spawnDummy((rx0 + rx1) >> 1, g - 3);
+      eng.spawnDummy(rx0 + 3, g - 3);
+      eng.spawnDummy(fx0 - 4, g - 1);
+      eng.spawnDummy(rx1 + 10 + ((18 * scaleR) | 0), g - 41);
+      eng.spawnDummy(((36 * scale) | 0) + 5, g - 35);
+    }
+  }
+);
+

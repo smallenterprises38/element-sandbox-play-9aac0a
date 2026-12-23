@@ -8,6 +8,7 @@ js_parts = [
     (root / "src/elements.js").read_text(encoding="utf-8"),
     (root / "src/audio.js").read_text(encoding="utf-8"),
     (root / "src/engine.js").read_text(encoding="utf-8"),
+    (root / "src/surprise.js").read_text(encoding="utf-8"),
     (root / "src/presets.js").read_text(encoding="utf-8"),
     (root / "src/ui.js").read_text(encoding="utf-8"),
 ]
@@ -36,6 +37,7 @@ html = f"""<!DOCTYPE html>
       <button id="btn-heatview" class="top-btn">Thermal</button>
       <button id="btn-presets" class="top-btn">Presets</button>
       <button id="btn-save" class="top-btn">Save</button>
+      <button id="btn-undo" class="top-btn" type="button">Undo</button>
       <button id="btn-clear" class="top-btn">Clear</button>
       <button id="btn-sound" class="top-btn">SFX</button>
     </div>
@@ -69,6 +71,7 @@ html = f"""<!DOCTYPE html>
         <span id="size-val">6</span>
       </div>
       <button id="btn-fill" class="fill-btn" type="button" title="Paint only into empty space without erasing existing materials">Fill</button>
+      <button id="btn-shape" class="fill-btn" type="button" title="Shape: Free / Line / Box">Free</button>
       <input id="el-search" type="search" placeholder="Search 185+..." autocomplete="off">
     </div>
 

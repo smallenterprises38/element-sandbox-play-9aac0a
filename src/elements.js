@@ -496,3 +496,14 @@ function getOrCreateMix(idA, idB, onDiscover) {
 
   return newId;
 }
+
+// ==================== v2.4 SURPRISE PACK ELEMENTS & TOOLS ====================
+defEl('DUMMY',      { name: 'Test Dummy', short: 'Dummy', cat: 'life', state: STATE_SOLID, color: [214, 164, 64], grain: 6, density: 3, cond: 0.05, desc: 'Crash-test stickman! Walks, climbs, swims, panics near Fire/Lava/Acid/Sharks and ragdolls from Fans, blasts & bullets. Paint to spawn.' });
+defEl('TURRET',     { name: 'Auto-Turret', short: 'Turret', cat: 'machines', state: STATE_MACHINE, color: [70, 70, 74], grain: 8, density: 99, cond: 0.25, elec: 1.0, acidRes: 3, desc: 'Starts OFF — wire to Battery + Wire + Switch. When ON (steady amber) it auto-fires ballistic rounds out of its open side, aiming at Dummies!' });
+defEl('REMOTE_C4',  { name: 'Remote C4', short: 'R-C4', cat: 'machines', state: STATE_MACHINE, color: [96, 98, 60], grain: 10, density: 99, cond: 0.10, elec: 1.0, acidRes: 2, desc: 'Totally stable charge until POWERED by Battery/Wire/Switch (or set on fire / Railgun) — then all connected Remote C4 chain-detonates!' });
+TOOLS.push(
+  { id: -11, key: 'RPG',    name: 'RPG',    color: [204, 120, 56], desc: 'Rocket launcher! Drag to aim & release (or tap). Rocket with ember & smoke trail explodes on impact into a crater of flying debris.' },
+  { id: -12, key: 'METEOR', name: 'Meteor', color: [222, 92, 40],  desc: 'Hurl a blazing molten asteroid! Drag to aim (or tap to drop from the sky) — smashes through buildings and splashes lava.' },
+  { id: -13, key: 'NUKE',   name: 'Nuke',   color: [226, 150, 60], desc: 'Tap anywhere: massive warm fireball shockwave flings the city outward and raises a mushroom cloud.' }
+);
+

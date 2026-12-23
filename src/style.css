@@ -598,3 +598,15 @@ html, body {
 .fill-btn { flex: 0 0 auto; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 7px; padding: 4px 7px; font-size: 11px; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .fill-btn.active { background: #3a2812; border-color: #e8963a; color: #f6c48a; }
 #el-search { min-width: 0; }
+
+/* v2.4: compact top bar so all buttons fit at 390px portrait */
+@media (max-width: 430px) {
+  #topbar { padding: 3px 4px; gap: 3px; }
+  .brand { font-size: 10px; letter-spacing: 0; }
+  .top-actions { gap: 2px; overflow-x: visible; }
+  .top-btn { padding: 4px 4px; font-size: 10px; }
+  #btn-speed { min-width: 34px; }
+  #util-row { gap: 4px; }
+  .fill-btn { padding: 4px 5px; font-size: 10.5px; }
+  #size-slider { width: 64px; }
+}
