@@ -15,6 +15,7 @@ const CATEGORIES = [
   { id: 'earth',    label: 'Earth' },
   { id: 'liquids',  label: 'Liquids' },
   { id: 'acids',    label: 'Acids' },
+  { id: 'potions',  label: 'Potions' },
   { id: 'gases',    label: 'Gases' },
   { id: 'boom',     label: 'Boom' },
   { id: 'life',     label: 'Life' },
@@ -224,7 +225,7 @@ defEl('FLOWER',          { name: 'Flower',          cat: 'life', state: STATE_SO
 defEl('FUNGUS',          { name: 'Fungus',          cat: 'life', state: STATE_SOLID,  color: [168, 134, 98],  grain: 18, density: 0.7,  cond: 0.10, flammable: 0.50, burnTemp: 220, isOrganic: true, desc: 'Spreads over damp Wood, Soil & organics.' });
 defEl('MOLD',            { name: 'Mold',            cat: 'life', state: STATE_SOLID,  color: [112, 132, 92],  grain: 16, density: 0.6,  cond: 0.10, flammable: 0.55, burnTemp: 200, isOrganic: true, desc: 'Spreads over damp organics, Honey & Flesh. Killed by Bleach.' });
 defEl('VIRUS',           { name: 'Virus',           cat: 'life', state: STATE_POWDER, color: [162, 68, 126],  grain: 20, density: 1.0,  cond: 0.10, flammable: 0.80, burnTemp: 120, isOrganic: true, desc: 'Infects organics, Soil & Slime! Killed by Fire, Liquid N2 & Bleach.' });
-defEl('TERMITE',         { name: 'Termite',         cat: 'life', state: STATE_POWDER, color: [184, 126, 72],  grain: 16, density: 1.1,  cond: 0.10, flammable: 0.80, burnTemp: 110, isOrganic: true, desc: 'Tiny pixel bugs that crawl & tunnel through Wood, Bamboo & Soil!' });
+defEl('TERMITE',         { name: 'Termites',         cat: 'life', state: STATE_POWDER, color: [184, 126, 72],  grain: 16, density: 1.1,  cond: 0.10, flammable: 0.80, burnTemp: 110, isOrganic: true, desc: 'Tiny pixel bugs that crawl & tunnel through Wood, Bamboo & Soil!' });
 defEl('ANT',             { name: 'Ant',             cat: 'life', state: STATE_POWDER, color: [88, 52, 38],    grain: 14, density: 1.1,  cond: 0.10, flammable: 0.80, burnTemp: 110, isOrganic: true, desc: 'Tiny wandering bugs attracted to Sugar & Honey.' });
 defEl('FLESH',           { name: 'Flesh',           cat: 'life', state: STATE_SOLID,  color: [186, 102, 96],  grain: 16, density: 1.1,  cond: 0.14, flammable: 0.35, burnTemp: 320, isOrganic: true, desc: 'Organic tissue. Cooks/chars at high heat; dissolves in acid.' });
 defEl('BONE',            { name: 'Bone',            cat: 'life', state: STATE_SOLID,  color: [222, 214, 198], grain: 12, density: 1.9,  cond: 0.14, isOrganic: true, desc: 'Sturdy calcium bone. Dissolves slowly in strong acids.' });
@@ -507,3 +508,35 @@ TOOLS.push(
   { id: -13, key: 'NUKE',   name: 'Nuke',   color: [226, 150, 60], desc: 'Tap anywhere: massive warm fireball shockwave flings the city outward and raises a mushroom cloud.' }
 );
 
+
+
+// ==================== v2.5 POTIONS & NEW TOYS ====================
+const TRAIT_HARDEN = 1, TRAIT_BRITTLE = 2, TRAIT_VOLATILE = 4, TRAIT_ANTIGRAV = 8, TRAIT_HEATPROOF = 16, TRAIT_CONDUCTIVE = 32, TRAIT_ACIDPROOF = 64, TRAIT_REGEN = 128;
+const TRAIT_NAMES = ['Hardened', 'Brittle', 'Explosive', 'Anti-Grav', 'Heatproof', 'Conductive', 'Acid-Proof', 'Self-Healing'];
+const TRAIT_TINTS = [[86, 72, 160, 0.36], [224, 204, 160, 0.22], [214, 70, 40, 0.24], [184, 76, 224, 0.28], [184, 122, 43, 0.22], [242, 190, 44, 0.22], [94, 166, 74, 0.22], [224, 107, 136, 0.24]];
+const POTION_DEFS = [
+  ['POTION_HARDEN', 'Harden Potion', 'Harden', [107, 78, 230], 1, 'Mix into molten metal, glass, brick, wood or stone: once solid it ricochets Rifle/Shotgun rounds, shrugs off ~85% of blasts and stops Railgun slugs.'],
+  ['POTION_BRITTLE', 'Brittle Potion', 'Brittle', [200, 176, 136], 2, 'Makes anything (even Steel, Titanium, Tungsten, Stone) shatter like thin glass when shot.'],
+  ['POTION_VOLATILE', 'Explosive Potion', 'Explosive', [232, 75, 40], 4, 'Infused material detonates with a shockwave when shot, sparked or heated above 160°C — chains through other Explosive cells.'],
+  ['POTION_ANTIGRAV', 'Anti-Grav Potion', 'Anti-Grav', [184, 76, 224], 8, 'Infused powders, liquids, molten metal and flying debris float upward instead of falling.'],
+  ['POTION_HEATPROOF', 'Heatproof Potion', 'Heatproof', [184, 122, 43], 16, 'Infused material never melts, boils or burns — Heatproof Wood survives Lava, Heatproof Ice stays frozen.'],
+  ['POTION_CONDUCTIVE', 'Conductive Potion', 'Conductive', [242, 190, 44], 32, 'Turns Glass, Stone, Wood, Sand, Brick or Plastic into a steady-glow electrical conductor.'],
+  ['POTION_ACIDPROOF', 'Acid-Proof Potion', 'Acid-Proof', [94, 166, 74], 64, 'Infused metal, stone, glass or wood becomes 100% immune to every Acid.'],
+  ['POTION_REGEN', 'Regeneration Potion', 'Regen', [224, 107, 136], 128, 'Infused solids slowly knit holes shut again — shoot Self-Healing Steel or Glass and watch it heal.'],
+];
+for (const [k, n, s, c, bit, d] of POTION_DEFS) {
+  defEl(k, { name: n, short: s, cat: 'potions', state: STATE_LIQUID, color: c, grain: 8, density: 1.15, cond: 0.2, desc: d });
+  ELEMENTS[EL[k]].potionBit = bit;
+}
+defEl('OOBLECK',    { name: 'Oobleck', cat: 'liquids', state: STATE_LIQUID, color: [223, 213, 195], grain: 10, density: 1.7, viscosity: 0.8, cond: 0.2, desc: 'Non-Newtonian cornstarch goo: oozes slowly, but bullets bounce off it like armor! Slow things sink in.' });
+defEl('QUICKSAND',  { name: 'Quicksand', cat: 'earth', state: STATE_POWDER, color: [196, 162, 103], grain: 18, density: 1.8, cond: 0.12, desc: 'Looks like sand — but swallows Test Dummies and drags heavy things down into it.' });
+defEl('SAWDUST',    { name: 'Sawdust', cat: 'earth', state: STATE_POWDER, color: [196, 156, 104], grain: 14, density: 0.4, cond: 0.06, flammable: 0.8, burnTemp: 220, isOrganic: true, desc: 'Fine wood shavings left by Termites. Very flammable.' });
+defEl('GREEK_FIRE', { name: 'Greek Fire', short: 'GreekFire', cat: 'boom', state: STATE_LIQUID, color: [240, 106, 26], grain: 12, density: 0.6, cond: 0.04, defaultTemp: 900, desc: 'Liquid fire that floats and keeps burning ON water. Water cannot put it out — smother with Sand/Soil or freeze it.' });
+defEl('LANDMINE',   { name: 'Landmine', cat: 'boom', state: STATE_SOLID, color: [92, 91, 66], grain: 8, density: 6, cond: 0.1, acidRes: 2, desc: 'Sits quietly until a Dummy, falling rock/metal or bullet touches it — then blasts debris skyward.' });
+defEl('CRYO_BOMB',  { name: 'Cryo-Bomb', short: 'Cryo-Bomb', cat: 'boom', state: STATE_SOLID, color: [155, 169, 196], grain: 8, density: 5, cond: 0.1, acidRes: 2, desc: 'Spark, heat or shoot it: a flash-freeze shockwave chills everything nearby to -80°C, freezes Water and quenches Lava into Stone.' });
+defEl('SPIDER_WEB', { name: 'Spider Web', short: 'Web', cat: 'life', state: STATE_SOLID, color: [207, 203, 194], grain: 20, density: 0.1, cond: 0.02, flammable: 0.95, burnTemp: 90, isOrganic: true, desc: 'Sticky mesh: catches powders, slows bullets & Dummies, burns away in a flash.' });
+defEl('SLIME_MOLD', { name: 'Slime Mold', short: 'SlimeMold', cat: 'life', state: STATE_SOLID, color: [217, 167, 38], grain: 18, density: 1.1, cond: 0.05, isOrganic: true, desc: 'Living golden web that creeps along surfaces hunting Wood, Algae, Flesh, Popcorn & Plants.' });
+defEl('SPRING_PAD', { name: 'Spring Pad', short: 'Spring', cat: 'machines', state: STATE_MACHINE, color: [200, 155, 60], grain: 8, density: 99, cond: 0.2, acidRes: 2, desc: 'Bouncy brass bumper: launches Dummies, powders, molten blobs and bullets straight back up.' });
+defEl('MIRROR',     { name: 'Mirror', cat: 'machines', state: STATE_MACHINE, color: [220, 224, 230], grain: 4, density: 99, cond: 0.2, acidRes: 3, desc: 'Polished reflector: bounces Laser beams 90° and ricochets Rifle/Shotgun rounds unharmed.' });
+EL.TERMITES = EL.TERMITE;
+ELEMENTS[EL.TERMITE].color = [181, 122, 59];

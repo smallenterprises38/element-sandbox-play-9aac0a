@@ -20,7 +20,8 @@ class SandboxEngine {
     this.cloneMat = new Uint16Array(this.n);
     this.brushMark = new Uint32Array(this.n);
     this.brushTick = 1;
-    this.dir = new Uint8Array(this.n);       // 0 = right, 1 = left (creatures) or flow dir (pipes)
+    this.dir = new Uint8Array(this.n);
+    this.trait = new Uint8Array(this.n);     // v2.5 potion infusion trait bitmask       // 0 = right, 1 = left (creatures) or flow dir (pipes)
     this.pipeCargo = new Uint16Array(this.n);
     this.pipePhase = new Uint8Array(this.n);
     this.pipeTemp = new Float32Array(this.n);
@@ -51,6 +52,7 @@ class SandboxEngine {
     this.updated.fill(0);
     this.brushMark.fill(0);
     this.dir.fill(0);
+    if (this.trait) this.trait.fill(0);
     this.pipeCargo.fill(0);
     this.pipePhase.fill(0);
     this.pipeTemp.fill(20);
@@ -112,7 +114,9 @@ class SandboxEngine {
     const i = y * this.w + x;
     const el = ELEMENTS[id];
     if (!el) return;
+    if ((this.trait[i] & 16) && !this._noHP && this.mat[i] !== 0 && (id === EL.FIRE || id === EL.ASH || id === EL.SMOKE || id === EL.CHARCOAL)) return; // Heatproof never burns
     this.mat[i] = id;
+    this.trait[i] = 0;
     this.phase[i] = forcedPhase;
     this.temp[i] = forcedTemp !== null ? forcedTemp : el.defaultTemp;
     this.colorVar[i] = (Math.random() * 256) | 0;
@@ -142,6 +146,7 @@ class SandboxEngine {
     t = this.powered[i];  this.powered[i] = this.powered[j];   this.powered[j] = t;
     t = this.cloneMat[i]; this.cloneMat[i] = this.cloneMat[j]; this.cloneMat[j] = t;
     t = this.dir[i];      this.dir[i] = this.dir[j];           this.dir[j] = t;
+    t = this.trait[i];    this.trait[i] = this.trait[j];       this.trait[j] = t;
     this.updated[i] = this.stamp;
     this.updated[j] = this.stamp;
   }
@@ -655,6 +660,7 @@ class SandboxEngine {
 
         // Empty air slowly relaxes toward room temp (20°C)
         if (id === 0) {
+          this.trait[i] = 0;
           // Air-to-air thermal diffusion so enclosed ovens/freezers fill with hot/cold air
           let t = this.temp[i];
           if (x < W - 1 && this.mat[i + 1] === 0) { const d = (this.temp[i + 1] - t) * 0.22; t += d; this.temp[i + 1] -= d; }
@@ -711,7 +717,7 @@ class SandboxEngine {
               // Red Wire & Blue Wire are insulated from each other!
               if ((id === EL.WIRE && nid === EL.BLUE_WIRE) || (id === EL.BLUE_WIRE && nid === EL.WIRE)) continue;
               const nel = ELEMENTS[nid];
-              if (nel.elec > 0.2 && this.charge[j] === 0) {
+              if ((nel.elec > 0.2 || (this.trait[j] & 32)) && this.charge[j] === 0) {
                 if (nid !== EL.SWITCH || this.life[j] === 1) {
                   this.charge[j] = 5;
                   this.powered[j] = 18;
@@ -1000,7 +1006,7 @@ class SandboxEngine {
     } else if (id === EL.BATTERY) {
       for (let k = 0; k < 4; k++) {
         const j = nbs[k];
-        if (j >= 0 && this.mat[j] !== 0 && ELEMENTS[this.mat[j]].elec > 0.2 && this.charge[j] === 0 && (this.mat[j] !== EL.SWITCH || this.life[j] === 1)) {
+        if (j >= 0 && this.mat[j] !== 0 && (ELEMENTS[this.mat[j]].elec > 0.2 || (this.trait[j] & 32)) && this.charge[j] === 0 && (this.mat[j] !== EL.SWITCH || this.life[j] === 1)) {
           this.charge[j] = 5;
         }
       }
@@ -1295,11 +1301,18 @@ class SandboxEngine {
       }
     } else if (id === EL.LASER) {
       if (tickPower()) {
-        for (let d = 1; d <= 68; d++) {
-          const tx = x + d;
-          if (tx >= W - 1) break;
+        let lx = x, ly = y, ldx = 1, ldy = 0, bounces = 0;
+        for (let d = 1; d <= 90; d++) {
+          lx += ldx; ly += ldy;
+          const tx = lx, y = ly;
+          if (tx >= W - 1 || tx < 1 || y < 1 || y >= H - 1) break;
           const ti = y * W + tx;
           const tid = this.mat[ti];
+          if (tid === EL.MIRROR) {
+            if (++bounces > 8) break;
+            const ndx = -ldy, ndy = -ldx; ldx = ndx; ldy = ndy;
+            continue;
+          }
           if (tid === 0 || tid === EL.GLASS) {
             if (this.fx.length < 380 && (d & 1) === (this.frame & 1)) {
               this.fx.push({ x: tx, y, vy: 0, life: 2, kind: 4 });
@@ -1406,7 +1419,7 @@ class SandboxEngine {
         this.life[i] = 10;
         for (let k = 0; k < 4; k++) {
           const j = nbs[k];
-          if (j >= 0 && this.mat[j] !== 0 && ELEMENTS[this.mat[j]].elec > 0.2 && this.charge[j] === 0 && (this.mat[j] !== EL.SWITCH || this.life[j] === 1)) {
+          if (j >= 0 && this.mat[j] !== 0 && (ELEMENTS[this.mat[j]].elec > 0.2 || (this.trait[j] & 32)) && this.charge[j] === 0 && (this.mat[j] !== EL.SWITCH || this.life[j] === 1)) {
             this.charge[j] = 5;
           }
         }
@@ -2041,7 +2054,7 @@ class SandboxEngine {
             return true;
           }
         }
-        if (nid === EL.WALL || nid === EL.CRUCIBLE || nid === EL.TUNGSTEN || nel.state === STATE_MACHINE || nel.isAcid || nel.state === STATE_GAS) continue;
+        if (nid === EL.WALL || nid === EL.CRUCIBLE || nid === EL.TUNGSTEN || nel.state === STATE_MACHINE || nel.isAcid || nel.state === STATE_GAS || (this.trait[j] & 64)) continue;
 
         // Phosphoric acid converts Rust -> Iron!
         if (id === EL.PHOSPHORIC && nid === EL.RUST) {
@@ -2147,10 +2160,11 @@ class SandboxEngine {
     if (nx < 1 || nx >= W - 1 || ny < 1 || ny >= H - 1) return;
     const j = ny * W + nx;
     const nid = this.mat[j];
-    if (id === EL.TERMITE && (nid === EL.WOOD || nid === EL.BAMBOO || nid === EL.SOIL)) {
+    if (id === EL.TERMITE && (nid === EL.WOOD || nid === EL.BAMBOO || nid === EL.SOIL || nid === EL.PLANT || nid === EL.KELP)) {
       if (Math.random() < 0.35) {
-        this.mat[j] = 0;
+        this.mat[j] = 0; this.trait[j] = 0;
         this.swap(i, j);
+        if (nid !== EL.SAWDUST && Math.random() < 0.25) this.setCell(x, y, EL.SAWDUST, 0, 20);
         return;
       }
     }
@@ -2472,8 +2486,9 @@ class SandboxEngine {
     const el = ELEMENTS[id];
     if (el.state === STATE_MACHINE) return false;
     if (this.flyingPixels.length < 2600) {
-      this.flyingPixels.push({ x: x + 0.5, y: y + 0.5, vx, vy, elem: id, phase: this.phase[i], temp: this.temp[i], cv: this.colorVar[i], life: 0 });
+      this.flyingPixels.push({ x: x + 0.5, y: y + 0.5, vx, vy, elem: id, phase: this.phase[i], temp: this.temp[i], cv: this.colorVar[i], trait: this.trait[i], life: 0 });
     }
+    this.trait[i] = 0;
     this.mat[i] = 0; this.phase[i] = 0; this.temp[i] = 20; this.charge[i] = 0; this.powered[i] = 0; this.life[i] = 0;
     return true;
   }
@@ -2688,7 +2703,7 @@ class SandboxEngine {
     const fp = this.flyingPixels;
     for (let k = fp.length - 1; k >= 0; k--) {
       const q = fp[k];
-      q.vy += 0.16; q.vx *= 0.985; q.vy *= 0.99; q.life++;
+      q.vy += (q.trait & 8) ? -0.05 : 0.16; q.vx *= 0.985; q.vy *= 0.99; q.life++;
       const sp = Math.max(Math.abs(q.vx), Math.abs(q.vy));
       const st = Math.max(1, Math.ceil(sp));
       const sx = q.vx / st, sy = q.vy / st;
@@ -2713,6 +2728,7 @@ class SandboxEngine {
           if (this.mat[j] === 0 || ELEMENTS[this.mat[j]].state === STATE_GAS) {
             this.setCell(x, y - up, q.elem, q.phase, q.temp);
             this.colorVar[j] = q.cv;
+            this.trait[j] = q.trait || 0;
             placed = true; break;
           }
         }
@@ -2927,6 +2943,14 @@ class SandboxEngine {
         b = Math.min(255, b + 8);
       }
 
+      const trv = this.trait[i];
+      if (trv) {
+        const TT = TRAIT_TINTS;
+        for (let b8 = 0; b8 < 8; b8++) {
+          if (trv & (1 << b8)) { const tc = TT[b8]; r += (tc[0] - r) * tc[3]; g += (tc[1] - g) * tc[3]; b += (tc[2] - b) * tc[3]; }
+        }
+        if ((v & 13) === 0) { r += 22; g += 20; b += 22; } // static sheen speckle (never animated)
+      }
       r = r < 0 ? 0 : (r > 255 ? 255 : r | 0);
       g = g < 0 ? 0 : (g > 255 ? 255 : g | 0);
       b = b < 0 ? 0 : (b > 255 ? 255 : b | 0);

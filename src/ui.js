@@ -157,7 +157,10 @@
                   id === EL.GATE ? (engine.life[i] > 0 ? ' · OPEN' : ' · CLOSED') :
                   id === EL.LAMP ? (engine.life[i] > 0 ? ' · LIT' : ' · OFF') :
                   isWiredMach ? (engine.life[i] > 0 ? ' · ON' : ' · OFF (wire to power)') : '';
-    inspectorEl.textContent = `${el.name}${extra} · ${ph} · ${t}°C`;
+    const trv = engine.trait ? engine.trait[i] : 0;
+    const tnames = []; for (let b8 = 0; b8 < 8; b8++) if (trv & (1 << b8)) tnames.push(TRAIT_NAMES[b8]);
+    const trs = tnames.length ? ' · ' + tnames.join(' + ') : '';
+    inspectorEl.textContent = `${el.name}${trs}${extra} · ${ph} · ${t}°C`;
   }
 
   function updateBrushRing(clientX, clientY, visible) {
