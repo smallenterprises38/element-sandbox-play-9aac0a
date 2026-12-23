@@ -55,6 +55,7 @@ class SandboxEngine {
     this.pipePhase.fill(0);
     this.pipeTemp.fill(20);
     this.fx.length = 0;
+    this.projectiles = []; this.flyingPixels = []; this.tracers = []; this.aim = null;
   }
 
 
@@ -641,6 +642,7 @@ class SandboxEngine {
       p.life--;
       if (p.life <= 0) this.fx.splice(k, 1);
     }
+    this.stepBallistics();
 
     // Bottom-to-top scan, alternating horizontal direction for symmetric piles
     for (let y = H - 1; y >= 0; y--) {
@@ -2434,6 +2436,340 @@ class SandboxEngine {
   }
 
   // ==================== CRISP PIXEL RENDERER ====================
+
+  // ==================== BALLISTICS: Rifle / Shotgun / Railgun ====================
+  fireWeapon(kind, x0, y0, dx, dy) {
+    const W = this.w, H = this.h;
+    if (!this.projectiles) { this.projectiles = []; this.flyingPixels = []; this.tracers = []; }
+    let len = Math.hypot(dx, dy);
+    if (len < 0.001) { dx = 1; dy = 0; len = 1; }
+    dx /= len; dy /= len;
+    x0 = Math.max(0, Math.min(W - 1, x0)); y0 = Math.max(0, Math.min(H - 1, y0));
+    const mk = (ang, speed, energy, k) => {
+      const c = Math.cos(ang), s = Math.sin(ang);
+      const vx = (dx * c - dy * s) * speed, vy = (dx * s + dy * c) * speed;
+      this.projectiles.push({ x: x0 + 0.5, y: y0 + 0.5, vx, vy, kind: k, energy, life: 260, bounces: 0, px: x0 + 0.5, py: y0 + 0.5 });
+    };
+    if (kind === 'shotgun') {
+      for (let n = 0; n < 9; n++) mk((Math.random() - 0.5) * 0.30, 7 + Math.random() * 1.5, 6, 'shotgun');
+      if (this.audio && this.audio.playShotgun) this.audio.playShotgun();
+    } else if (kind === 'railgun') {
+      mk(0, 14, 140, 'railgun');
+      if (this.audio && this.audio.playRailgun) this.audio.playRailgun();
+    } else {
+      mk(0, 10, 14, 'rifle');
+      if (this.audio && this.audio.playRifle) this.audio.playRifle();
+    }
+    // Small warm muzzle sparks (no flash)
+    for (let n = 0; n < 5 && this.fx.length < 380; n++) this.fx.push({ x: x0 + dx * 2 + (Math.random() - 0.5) * 2, y: y0 + dy * 2 + (Math.random() - 0.5) * 2, vy: -0.1, life: 4, kind: 1 });
+  }
+
+  _ejectPixel(x, y, vx, vy) {
+    if (x < 0 || x >= this.w || y < 0 || y >= this.h) return false;
+    const i = y * this.w + x;
+    const id = this.mat[i];
+    if (id === 0 || id === EL.WALL || id === EL.CRUCIBLE || id === EL.VOID) return false;
+    const el = ELEMENTS[id];
+    if (el.state === STATE_MACHINE) return false;
+    if (this.flyingPixels.length < 2600) {
+      this.flyingPixels.push({ x: x + 0.5, y: y + 0.5, vx, vy, elem: id, phase: this.phase[i], temp: this.temp[i], cv: this.colorVar[i], life: 0 });
+    }
+    this.mat[i] = 0; this.phase[i] = 0; this.temp[i] = 20; this.charge[i] = 0; this.powered[i] = 0; this.life[i] = 0;
+    return true;
+  }
+
+  _solidAt(x, y) {
+    if (x < 0 || x >= this.w || y < 0 || y >= this.h) return 1;
+    const id = this.mat[y * this.w + x];
+    if (id === 0) return 0;
+    const st = ELEMENTS[id].state;
+    return (st === STATE_SOLID || st === STATE_MACHINE) && this.phase[y * this.w + x] === 0 ? 1 : 0;
+  }
+
+  _isGunFuel(id, el) {
+    return el.isExplosive || id === EL.OIL || id === EL.CRUDE_OIL || id === EL.HYDROGEN || id === EL.METHANE ||
+      id === EL.FIREWORK || id === EL.NAPALM || id === EL.NAPALM_BOMB || id === EL.LIQUID_H2;
+  }
+
+  _projHit(p, x, y, i, id) {
+    const el = ELEMENTS[id];
+    const W = this.w;
+    const sp = Math.hypot(p.vx, p.vy) || 1;
+    const ux = p.vx / sp, uy = p.vy / sp;
+    const rail = p.kind === 'railgun';
+    const pellet = p.kind === 'shotgun';
+    const rnd = (a) => (Math.random() - 0.5) * a;
+
+    // Ignite / detonate explosives & fuels
+    if (this._isGunFuel(id, el)) {
+      if (el.isExplosive && el.state !== STATE_LIQUID) {
+        this.explode(x, y, rail ? 9 : 6, 1400);
+      } else {
+        for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+          const xx = x + ox, yy = y + oy;
+          if (!this.inBounds(xx, yy)) continue;
+          const j = yy * W + xx, jd = this.mat[j];
+          if (jd !== 0 && this._isGunFuel(jd, ELEMENTS[jd])) this.temp[j] = Math.max(this.temp[j], 900);
+        }
+        this.setCell(x, y, EL.FIRE, 0, 1000);
+      }
+      if (id === EL.HYDROGEN || id === EL.METHANE) this.explode(x, y, 4, 900);
+      return 'stop';
+    }
+
+    // Indestructible boundaries
+    if (id === EL.WALL || id === EL.CRUCIBLE || id === EL.VOID) {
+      for (let n = 0; n < 4 && this.fx.length < 380; n++) this.fx.push({ x: x - ux + rnd(2), y: y - uy + rnd(2), vy: -0.2, life: 5, kind: 3 });
+      return 'stop';
+    }
+
+    // Aquarium creatures -> flesh + splash
+    if (id === EL.FISH || id === EL.SHRIMP || id === EL.SHARK) {
+      for (let oy = -2; oy <= 2; oy++) for (let ox = -2; ox <= 2; ox++) {
+        const xx = x + ox, yy = y + oy;
+        if (!this.inBounds(xx, yy)) continue;
+        const j = yy * W + xx, jd = this.mat[j];
+        if (jd === EL.FISH || jd === EL.SHRIMP || jd === EL.SHARK) { this.setCell(xx, yy, EL.FLESH, 0, 30); this._ejectPixel(xx, yy, ux * 2 + rnd(3), -1.5 - Math.random() * 2.5); }
+        else if (jd !== 0 && ELEMENTS[jd].state === STATE_LIQUID && Math.random() < 0.5) this._ejectPixel(xx, yy, ux * 1.5 + rnd(3), -2 - Math.random() * 3);
+      }
+      p.energy -= 3;
+      return p.energy > 0 ? 'slow' : 'stop';
+    }
+
+    const molten = this.phase[i] === 1;
+
+    // Metals & machines
+    if ((el.isMetal && !molten) || el.state === STATE_MACHINE) {
+      if (rail) {
+        // Punch a clean glowing tunnel with superheated edges
+        for (let oy = -2; oy <= 2; oy++) for (let ox = -2; ox <= 2; ox++) {
+          const xx = x + ox, yy = y + oy;
+          if (!this.inBounds(xx, yy)) continue;
+          const j = yy * W + xx, jd = this.mat[j];
+          if (jd === 0) { this.temp[j] = Math.max(this.temp[j], 900); continue; }
+          const d2 = ox * ox + oy * oy;
+          if (d2 <= 1) { this._ejectPixel(xx, yy, ux * 3 + rnd(2), uy * 3 + rnd(2) - 0.8); }
+          else this.temp[j] = Math.max(this.temp[j], 1650);
+        }
+        for (let n = 0; n < 3 && this.fx.length < 380; n++) this.fx.push({ x: x + rnd(3), y: y + rnd(3), vy: -0.3, life: 6, kind: 1 });
+        p.energy -= 4;
+        return p.energy > 0 ? 'pass' : 'stop';
+      }
+      // Rifle / pellets: sparks, heat spike & ricochet
+      for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+        const xx = x + ox, yy = y + oy;
+        if (this.inBounds(xx, yy)) { const j = yy * W + xx; this.temp[j] = Math.min(3000, this.temp[j] + (pellet ? 120 : 260)); }
+      }
+      this.ricochets = (this.ricochets || 0) + 1;
+      for (let n = 0; n < (pellet ? 3 : 7) && this.fx.length < 380; n++) this.fx.push({ x: x - ux * 1.5 + rnd(3), y: y - uy * 1.5 + rnd(3), vy: -0.2 - Math.random() * 0.5, life: 5 + (Math.random() * 5 | 0), kind: 3 });
+      this.sparkCount = (this.sparkCount || 0) + (pellet ? 3 : 7);
+      if (this.audio && this.audio.playRicochet) this.audio.playRicochet();
+      return 'ricochet';
+    }
+
+    // Glass: shatter into flying shards
+    if (id === EL.GLASS || id === EL.ICE) {
+      const r = rail ? 3 : pellet ? 2 : 2;
+      for (let oy = -r; oy <= r; oy++) for (let ox = -r; ox <= r; ox++) {
+        if (ox * ox + oy * oy > r * r + (Math.random() < 0.5 ? 1 : 0)) continue;
+        const xx = x + ox, yy = y + oy;
+        if (!this.inBounds(xx, yy)) continue;
+        const jd = this.mat[yy * W + xx];
+        if (jd === EL.GLASS || jd === EL.ICE) this._ejectPixel(xx, yy, ux * (1.5 + Math.random() * 2.5) + rnd(2.5), uy * 2 - 0.5 - Math.random() * 2);
+      }
+      if (this.audio && this.audio.playGlassShatter) this.audio.playGlassShatter();
+      p.energy -= rail ? 2 : 1;
+      return p.energy > 0 ? 'slow' : 'stop';
+    }
+
+    // Liquids & molten metal: splash fountain (Railgun boils water to steam)
+    if (el.state === STATE_LIQUID || molten) {
+      const n = rail ? 10 : pellet ? 6 : 16;
+      for (let k = 0; k < n; k++) {
+        const xx = x + ((Math.random() * 5 - 2) | 0), yy = y + ((Math.random() * 3 - 2) | 0);
+        if (!this.inBounds(xx, yy)) continue;
+        const j = yy * W + xx, jd = this.mat[j];
+        if (jd === 0) continue;
+        if (rail && (jd === EL.WATER || jd === EL.SALT_WATER)) { this.setCell(xx, yy, EL.STEAM, 0, 160); continue; }
+        if (ELEMENTS[jd].state === STATE_LIQUID || this.phase[j] === 1) {
+          this._ejectPixel(xx, yy, -ux * 1.2 + rnd(3.2), -2.2 - Math.random() * 3.2);
+        }
+      }
+      if (this.audio && this.audio.playFizz) this.audio.playFizz();
+      p.energy -= rail ? 3 : 5;
+      return p.energy > 0 ? 'slow' : 'stop';
+    }
+
+    // Powders: wide crater & kicked-up grains
+    if (el.state === STATE_POWDER) {
+      const r = rail ? 2 : pellet ? 2 : 2;
+      for (let oy = -r; oy <= r; oy++) for (let ox = -r; ox <= r; ox++) {
+        if (ox * ox + oy * oy > r * r) continue;
+        if (Math.random() < 0.75) this._ejectPixel(x + ox, y + oy, -ux * 1 + rnd(3), -1.5 - Math.random() * 2.8);
+      }
+      p.energy -= rail ? 2 : 4;
+      return p.energy > 0 ? 'slow' : 'stop';
+    }
+
+    // Other solids (brick, stone, wood, flesh...): chip crater & flying chips
+    {
+      const r = rail ? 2 : 1;
+      for (let oy = -r; oy <= r; oy++) for (let ox = -r; ox <= r; ox++) {
+        if (ox * ox + oy * oy > r * r + 1) continue;
+        if (rail || ox * ox + oy * oy <= 1 || Math.random() < 0.4) this._ejectPixel(x + ox, y + oy, -ux * 1.4 + rnd(3), -1.2 - Math.random() * 2.4);
+      }
+      if (rail) this.temp[i] = Math.max(this.temp[i], 1200);
+      p.energy -= rail ? 3 : pellet ? 4 : 5;
+      return p.energy > 0 ? 'slow' : 'stop';
+    }
+  }
+
+  stepBallistics() {
+    if (!this.projectiles) { this.projectiles = []; this.flyingPixels = []; this.tracers = []; }
+    const W = this.w, H = this.h;
+    for (let k = this.tracers.length - 1; k >= 0; k--) { if (--this.tracers[k].life <= 0) this.tracers.splice(k, 1); }
+
+    for (let k = this.projectiles.length - 1; k >= 0; k--) {
+      const p = this.projectiles[k];
+      const sx0 = p.x, sy0 = p.y;
+      let alive = true;
+      if (p.kind !== 'railgun') p.vy += 0.03; // slight bullet drop
+      let speed = Math.hypot(p.vx, p.vy);
+      let steps = Math.ceil(speed);
+      let ddx = p.vx / steps, ddy = p.vy / steps;
+      let lastX = p.x | 0, lastY = p.y | 0;
+      for (let s = 0; s < steps && alive; s++) {
+        const nx = p.x + ddx, ny = p.y + ddy;
+        const ix = nx | 0, iy = ny | 0;
+        if (nx < 0 || ny < 0 || ix >= W || iy >= H) { alive = false; break; }
+        p.x = nx; p.y = ny;
+        if (ix === lastX && iy === lastY) continue;
+        lastX = ix; lastY = iy;
+        const i = iy * W + ix;
+        const id = this.mat[i];
+        if (p.kind === 'railgun') this.temp[i] = Math.max(this.temp[i], 420);
+        if (id === 0) continue;
+        const el = ELEMENTS[id];
+        if (el.state === STATE_GAS && !this._isGunFuel(id, el)) continue;
+        const res = this._projHit(p, ix, iy, i, id);
+        if (res === 'stop') { alive = false; break; }
+        if (res === 'ricochet') {
+          p.x -= ddx; p.y -= ddy;
+          const bx = p.x | 0, by = p.y | 0;
+          let nX = this._solidAt(bx - 1, by) - this._solidAt(bx + 1, by);
+          let nY = this._solidAt(bx, by - 1) - this._solidAt(bx, by + 1);
+          if (Math.abs(ddx) > 0 && this._solidAt(bx + Math.sign(ddx), by) === 1 && nX === 0) nX = -Math.sign(ddx);
+          if (Math.abs(ddy) > 0 && this._solidAt(bx, by + Math.sign(ddy)) === 1 && nY === 0) nY = -Math.sign(ddy);
+          let nl = Math.hypot(nX, nY);
+          if (nl < 0.01) { nX = -p.vx; nY = -p.vy; nl = Math.hypot(nX, nY) || 1; }
+          nX /= nl; nY /= nl;
+          const dot = p.vx * nX + p.vy * nY;
+          p.vx = (p.vx - 2 * dot * nX) * 0.62;
+          p.vy = (p.vy - 2 * dot * nY) * 0.62;
+          p.bounces++;
+          p.energy *= 0.5;
+          if (p.bounces > 3 || Math.hypot(p.vx, p.vy) < 1.2) alive = false;
+          break;
+        }
+        if (res === 'slow') {
+          p.vx *= 0.82; p.vy *= 0.82;
+          speed = Math.hypot(p.vx, p.vy);
+          if (speed < 1.0) { alive = false; break; }
+          steps = Math.min(steps, s + 1 + Math.ceil(speed)); ddx = p.vx / Math.ceil(Math.max(1, speed)); ddy = p.vy / Math.ceil(Math.max(1, speed));
+        }
+      }
+      if (--p.life <= 0) alive = false;
+      this.tracers.push({ x0: sx0, y0: sy0, x1: p.x, y1: p.y, life: p.kind === 'railgun' ? 7 : 3, kind: p.kind });
+      if (!alive) this.projectiles.splice(k, 1);
+    }
+    if (this.tracers.length > 200) this.tracers.splice(0, this.tracers.length - 200);
+
+    // Flying debris pixels: gravity, drag, then re-deposit into the grid
+    const fp = this.flyingPixels;
+    for (let k = fp.length - 1; k >= 0; k--) {
+      const q = fp[k];
+      q.vy += 0.16; q.vx *= 0.985; q.vy *= 0.99; q.life++;
+      const sp = Math.max(Math.abs(q.vx), Math.abs(q.vy));
+      const st = Math.max(1, Math.ceil(sp));
+      const sx = q.vx / st, sy = q.vy / st;
+      let landed = false, gone = false;
+      for (let s = 0; s < st; s++) {
+        const nx = q.x + sx, ny = q.y + sy;
+        const ix = nx | 0, iy = ny | 0;
+        if (nx < 0 || ix >= W || ny < 0) { if (ny < 0 && nx >= 0 && ix < W) { q.vy = Math.abs(q.vy) * 0.3; break; } gone = true; break; }
+        if (iy >= H) { landed = true; break; }
+        const id = this.mat[iy * W + ix];
+        if (id !== 0 && ELEMENTS[id].state !== STATE_GAS && q.life > 5) {
+          landed = true; break;
+        }
+        q.x = nx; q.y = ny;
+      }
+      if (gone) { fp.splice(k, 1); continue; }
+      if (landed || q.life > 300) {
+        let x = q.x | 0, y = Math.min(H - 1, q.y | 0);
+        let placed = false;
+        for (let up = 0; up < 8 && y - up >= 0; up++) {
+          const j = (y - up) * W + x;
+          if (this.mat[j] === 0 || ELEMENTS[this.mat[j]].state === STATE_GAS) {
+            this.setCell(x, y - up, q.elem, q.phase, q.temp);
+            this.colorVar[j] = q.cv;
+            placed = true; break;
+          }
+        }
+        fp.splice(k, 1);
+      }
+    }
+  }
+
+  renderBallistics(p32) {
+    const W = this.w, H = this.h;
+    const pack = (r, g, b) => (255 << 24) | (b << 16) | (g << 8) | r;
+    if (this.flyingPixels) {
+      for (const q of this.flyingPixels) {
+        const x = q.x | 0, y = q.y | 0;
+        if (x < 0 || x >= W || y < 0 || y >= H) continue;
+        const c = ELEMENTS[q.elem].color;
+        const v = ((q.cv & 15) - 8);
+        if (q.phase === 1) p32[y * W + x] = pack(252, 168 + (v > 0 ? v * 4 : 0), 60);
+        else p32[y * W + x] = pack(Math.min(255, Math.max(0, c[0] + v + 16)), Math.min(255, Math.max(0, c[1] + v + 16)), Math.min(255, Math.max(0, c[2] + v + 16)));
+      }
+    }
+    if (this.tracers) {
+      for (const t of this.tracers) {
+        const col = t.kind === 'railgun' ? (t.life > 4 ? pack(255, 214, 150) : pack(236, 92, 48))
+          : t.kind === 'shotgun' ? pack(236, 172, 74) : pack(250, 206, 104);
+        const dx = t.x1 - t.x0, dy = t.y1 - t.y0;
+        const n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy))));
+        for (let s = 0; s <= n; s++) {
+          const x = (t.x0 + dx * s / n) | 0, y = (t.y0 + dy * s / n) | 0;
+          if (x >= 0 && x < W && y >= 0 && y < H) p32[y * W + x] = col;
+        }
+      }
+    }
+    if (this.projectiles) {
+      for (const p of this.projectiles) {
+        const x = p.x | 0, y = p.y | 0;
+        if (x >= 0 && x < W && y >= 0 && y < H) p32[y * W + x] = p.kind === 'railgun' ? pack(255, 240, 200) : pack(255, 226, 150);
+      }
+    }
+    // Aim sightline (subtle warm-amber dotted line + muzzle ring)
+    const a = this.aim;
+    if (a) {
+      const col = pack(226, 160, 72);
+      const dx = a.x1 - a.x0, dy = a.y1 - a.y0;
+      const n = Math.max(1, Math.ceil(Math.hypot(dx, dy)));
+      for (let s = 4; s <= n; s += 3) {
+        const x = Math.round(a.x0 + dx * s / n), y = Math.round(a.y0 + dy * s / n);
+        if (x >= 0 && x < W && y >= 0 && y < H) p32[y * W + x] = col;
+      }
+      for (let k = 0; k < 16; k++) {
+        const ang = k / 16 * Math.PI * 2;
+        const x = Math.round(a.x0 + Math.cos(ang) * 3), y = Math.round(a.y0 + Math.sin(ang) * 3);
+        if (x >= 0 && x < W && y >= 0 && y < H) p32[y * W + x] = col;
+      }
+    }
+  }
+
   render(ctx) {
     const W = this.w, H = this.h, N = this.n;
     const p32 = this.pixels32;
@@ -2694,6 +3030,7 @@ class SandboxEngine {
       }
     }
 
+    this.renderBallistics(p32);
         ctx.putImageData(this.imgData, 0, 0);
   }
 }

@@ -100,6 +100,41 @@ class SandboxAudio {
     osc.stop(t + 0.095);
   }
 
+
+  _shot(freqStart, freqEnd, dur, vol, noiseF, noiseDur, noiseVol, type) {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type || 'triangle';
+    osc.frequency.setValueAtTime(freqStart, t);
+    osc.frequency.exponentialRampToValueAtTime(freqEnd, t + dur);
+    gain.gain.setValueAtTime(vol, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + dur + 0.01);
+    this.playNoise(ctx, noiseDur, noiseF, noiseVol);
+  }
+  playRifle() { this._shot(220, 60, 0.12, 0.09, 1800, 0.10, 0.09); }
+  playShotgun() { this._shot(150, 40, 0.2, 0.11, 900, 0.18, 0.12); }
+  playRailgun() { this._shot(900, 120, 0.28, 0.05, 2400, 0.12, 0.05, 'sawtooth'); }
+  playRicochet() {
+    const now = performance.now();
+    if (now - (this.lastRic || 0) < 70) return;
+    this.lastRic = now;
+    this._shot(2400, 1400, 0.16, 0.03, 3200, 0.04, 0.02, 'sine');
+  }
+  playGlassShatter() {
+    const now = performance.now();
+    if (now - (this.lastGlass || 0) < 90) return;
+    this.lastGlass = now;
+    const ctx = this.ensure();
+    if (!ctx) return;
+    this.playNoise(ctx, 0.22, 5200, 0.06);
+    this.playNoise(ctx, 0.12, 3000, 0.04);
+  }
   playChomp() {
     const now = performance.now();
     if (now - this.lastChomp < 180) return;

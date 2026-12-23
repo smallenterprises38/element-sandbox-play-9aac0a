@@ -304,6 +304,9 @@ const TOOLS = [
   { id: -5, key: 'STIR',   name: 'Stir',   color: [176, 146, 108], desc: 'Swirls molten metals, liquids & powders together to speed up mixing!' },
   { id: -6, key: 'ERASER',    name: 'Eraser',    color: [96, 88, 82],    desc: 'Erases pixels cleanly back to empty air.' },
   { id: -7, key: 'LIGHTNING', name: 'Lightning', color: [248, 222, 114], desc: 'Jagged high-voltage bolt that superheats, arcs through metals & ignites explosives!' },
+  { id: -8, key: 'RIFLE',     name: 'Rifle',     color: [196, 150, 72],  desc: 'High-velocity rifle! Drag to aim & release to fire (or quick tap to shoot). Shatters glass, splashes liquids, chips brick/wood, sparks & ricochets off thick steel, and ignites explosives.' },
+  { id: -9, key: 'SHOTGUN',   name: 'Shotgun',   color: [176, 98, 58],   desc: '12-gauge blast of 9 heavy pellets! Drag to aim & release to fire (or tap). Shreds glass tanks, blasts wide craters in sand/brick, and sends liquids flying.' },
+  { id: -10, key: 'RAILGUN',  name: 'Railgun',   color: [232, 96, 52],   desc: 'Hypersonic superheated slug! Punches straight through thick metal armor leaving glowing molten edges, boils water into steam, and sends shockwaves through everything.' },
 ];
 
 // ==================== NAMED ALLOY RECIPES ====================
