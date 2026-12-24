@@ -536,3 +536,234 @@ PRESETS.push({
     rect(c1 - 3, by - 11, c1 - 1, by - 9, EL.MAGNESIUM);
   }
 });
+
+// ==================== v2.7 DESTRUCTIBLE BLUEPRINTS ====================
+PRESETS.push(
+  {
+    id: 'nuclearplant',
+    name: 'Nuclear Power Plant',
+    desc: 'Working Uranium reactor with Graphite control rods, Water cooling, Steam chimney & Turbines wired to Lamps. Erase the Graphite rods for a real Corium meltdown!',
+    build(eng) {
+      eng.clear();
+      const W = eng.w, H = eng.h;
+      const rect = (x0, y0, x1, y1, id, t = null) => {
+        for (let y = Math.max(0, Math.round(y0)); y <= Math.min(H - 1, Math.round(y1)); y++)
+          for (let x = Math.max(0, Math.round(x0)); x <= Math.min(W - 1, Math.round(x1)); x++) eng.setCell(x, y, id, 0, t);
+      };
+      const g = H - 8;
+      rect(0, g, W - 1, H - 1, EL.STONE);
+      // Containment foundation
+      const cx = Math.round(W * 0.44);
+      const rw = Math.min(34, Math.round(W * 0.22));
+      const rx0 = cx - rw, rx1 = cx + rw;
+      const ry0 = Math.max(24, g - 56), ry1 = g - 1;
+      // Thick Concrete outer dome & Steel inner vessel
+      rect(rx0 - 4, ry0 - 6, rx1 + 4, ry1, EL.CONCRETE);
+      rect(rx0 - 1, ry0 - 3, rx1 + 1, ry1 - 2, EL.STEEL);
+      // Hollow interior
+      rect(rx0 + 1, ry0 - 1, rx1 - 1, ry1 - 4, 0);
+      // Steam chimney opening at top center
+      const ch0 = cx - 8, ch1 = cx + 8;
+      rect(ch0, ry0 - 18, ch1, ry0 - 1, 0);
+      rect(ch0 - 2, ry0 - 22, ch0 - 1, ry0 - 2, EL.STEEL);
+      rect(ch1 + 1, ry0 - 22, ch1 + 2, ry0 - 2, EL.STEEL);
+      // Water cooling chamber filling lower 65% of vessel
+      const waterTop = ry0 + 18;
+      rect(rx0 + 1, waterTop, rx1 - 1, ry1 - 4, EL.WATER, 55);
+      // Alternating Uranium fuel rods & Graphite control rods
+      const fuelTop = waterTop + 5, fuelBot = ry1 - 6;
+      for (let rx = rx0 + 6; rx <= rx1 - 6; rx += 7) {
+        rect(rx, fuelTop, rx + 2, fuelBot, EL.URANIUM, 320);
+        if (rx + 4 <= rx1 - 6) {
+          rect(rx + 4, fuelTop - 4, rx + 5, fuelBot, EL.GRAPHITE, 80);
+        }
+      }
+      // Turbine bank across the steam chimney
+      rect(ch0, ry0 - 16, ch1, ry0 - 14, EL.TURBINE);
+      // Control tower to the right with Red Wire & Lamps powered by the Turbines!
+      const tx0 = rx1 + 10, tx1 = Math.min(W - 6, tx0 + 28);
+      rect(tx0, g - 28, tx1, g - 1, EL.CONCRETE);
+      rect(tx0 + 2, g - 26, tx1 - 2, g - 3, 0);
+      rect(tx0 + 4, g - 18, tx1 - 4, g - 16, EL.GLASS);
+      // Wire from Turbine bank -> control tower Lamps
+      rect(ch1 + 1, ry0 - 15, tx0 + 4, ry0 - 15, EL.WIRE);
+      rect(tx0 + 4, ry0 - 15, tx0 + 4, g - 29, EL.WIRE);
+      rect(tx0 + 4, g - 29, tx1 - 4, g - 29, EL.WIRE);
+      rect(tx0 + 4, g - 31, tx1 - 4, g - 30, EL.LAMP);
+      // Pre-seed steam + initial neutrons so the reactor & turbines come alive immediately
+      rect(ch0 + 1, ry0 - 12, ch1 - 1, ry0 - 3, EL.STEAM, 145);
+      if (eng.spawnNeutron) {
+        for (let k = 0; k < 18; k++) eng.spawnNeutron(cx + (Math.random() - 0.5) * rw, fuelTop + 6);
+      }
+      if (eng.spawnDummy) {
+        eng.spawnDummy(tx0 + 8, g - 4);
+        eng.spawnDummy(tx1 - 6, g - 4);
+      }
+    }
+  },
+  {
+    id: 'bankvault',
+    name: 'Bank Vault',
+    desc: 'Multi-layered Concrete, thick Steel & Hardened vault packed with Gold bars, Laser + Prism/Mirror security grid & guards. Crack it with Thermite, Bunker Buster or Plasma Cutter!',
+    build(eng) {
+      eng.clear();
+      const W = eng.w, H = eng.h;
+      const rect = (x0, y0, x1, y1, id, t = null) => {
+        for (let y = Math.max(0, Math.round(y0)); y <= Math.min(H - 1, Math.round(y1)); y++)
+          for (let x = Math.max(0, Math.round(x0)); x <= Math.min(W - 1, Math.round(x1)); x++) eng.setCell(x, y, id, 0, t);
+      };
+      const g = H - 8;
+      rect(0, g, W - 1, H - 1, EL.STONE);
+      const vx0 = Math.round(W * 0.34), vx1 = Math.round(W * 0.86);
+      const vy0 = Math.max(20, g - 62), vy1 = g - 1;
+      // Outer Concrete shell
+      rect(vx0, vy0, vx1, vy1, EL.CONCRETE);
+      // Middle thick Steel layer
+      rect(vx0 + 4, vy0 + 4, vx1 - 4, vy1 - 3, EL.STEEL);
+      // Inner Hardened Steel armor ring
+      rect(vx0 + 8, vy0 + 8, vx1 - 8, vy1 - 6, EL.STEEL);
+      if (eng.trait) {
+        for (let y = vy0 + 8; y <= vy1 - 6; y++)
+          for (let x = vx0 + 8; x <= vx1 - 8; x++) eng.trait[y * W + x] = TRAIT_HARDEN;
+      }
+      // Hollow vault room
+      rect(vx0 + 11, vy0 + 11, vx1 - 11, vy1 - 9, 0);
+      // Stacked Gold & Silver bullion bars inside
+      const floorY = vy1 - 9;
+      for (let bx = vx0 + 15; bx <= vx1 - 21; bx += 10) {
+        rect(bx, floorY - 5, bx + 7, floorY - 1, EL.GOLD);
+        rect(bx + 1, floorY - 10, bx + 6, floorY - 6, EL.GOLD);
+        rect(bx + 2, floorY - 14, bx + 5, floorY - 11, EL.SILVER);
+      }
+      // Laser Optics security grid outside the vault (Battery -> Switch -> Laser -> Prism -> Solar Panel -> Lamps)
+      const lx = Math.max(8, vx0 - 38), ly = vy0 + 18;
+      eng.setCell(lx - 2, ly, EL.BATTERY);
+      eng.setCell(lx - 1, ly, EL.WIRE);
+      eng.setCell(lx, ly, EL.LASER);
+      // Prism in the beam path splits into 3 colored security beams!
+      rect(lx + 14, ly - 1, lx + 16, ly + 1, EL.PRISM);
+      // Solar Panel + Lamp receiver on the outer vault wall
+      rect(vx0 - 2, ly - 3, vx0 - 1, ly + 3, EL.SOLAR_PANEL);
+      rect(vx0 - 2, ly - 6, vx0 - 1, ly - 4, EL.LAMP);
+      // Lens turret on top
+      const topY = vy0 - 6;
+      if (topY > 6) {
+        eng.setCell(vx0 + 2, topY, EL.BATTERY);
+        eng.setCell(vx0 + 3, topY, EL.WIRE);
+        eng.setCell(vx0 + 4, topY, EL.LASER);
+        rect(vx0 + 14, topY - 1, vx0 + 16, topY + 1, EL.LENS);
+      }
+      if (eng.spawnDummy) {
+        eng.spawnDummy(Math.max(10, vx0 - 14), g - 2);
+        eng.spawnDummy(vx0 + 18, floorY - 16);
+      }
+    }
+  },
+  {
+    id: 'hydrodam',
+    name: 'Hydro Dam',
+    desc: 'Giant deep Water reservoir held back by a tall Concrete dam with Turbines wired to Lamps & a downstream village. Generate clean hydro power — or blow the dam for a massive flood!',
+    build(eng) {
+      eng.clear();
+      const W = eng.w, H = eng.h;
+      const rect = (x0, y0, x1, y1, id, t = null) => {
+        for (let y = Math.max(0, Math.round(y0)); y <= Math.min(H - 1, Math.round(y1)); y++)
+          for (let x = Math.max(0, Math.round(x0)); x <= Math.min(W - 1, Math.round(x1)); x++) eng.setCell(x, y, id, 0, t);
+      };
+      const g = H - 8;
+      rect(0, g, W - 1, H - 1, EL.STONE);
+      const damX = Math.round(W * 0.48);
+      const damTop = Math.max(16, Math.round(H * 0.22));
+      // Left retaining wall & deep Water reservoir
+      rect(0, damTop - 4, 3, g - 1, EL.STONE);
+      // Sloped Concrete dam wall (wider at the base)
+      for (let y = damTop; y < g; y++) {
+        const frac = (y - damTop) / Math.max(1, g - damTop);
+        const thick = 6 + Math.round(frac * 14);
+        rect(damX, y, damX + thick, y, EL.CONCRETE);
+      }
+      // Fill deep reservoir with Water
+      rect(4, damTop + 4, damX - 1, g - 1, EL.WATER);
+      // Sluice tunnel through the base of the dam with Turbines directly in the flow!
+      const slY0 = g - 10, slY1 = g - 6;
+      rect(damX, slY0, damX + 20, slY1, EL.WATER);
+      rect(damX + 8, slY0, damX + 12, slY1, EL.TURBINE);
+      // Blue Wire up the dam face to a powerhouse Lamp strip on top of the dam!
+      rect(damX + 10, damTop - 2, damX + 10, slY0 - 1, EL.BLUE_WIRE);
+      rect(damX + 2, damTop - 4, damX + 12, damTop - 2, EL.LAMP);
+      // Downstream village: 2 cozy Wood & Brick houses + Test Dummies
+      const h1 = Math.min(W - 34, damX + 34);
+      const buildHouse = (hx, hw, hh) => {
+        if (hx + hw >= W - 2) return;
+        rect(hx, g - hh, hx + hw, g - 1, EL.BRICK);
+        rect(hx + 2, g - hh + 2, hx + hw - 2, g - 2, 0);
+        rect(hx + 4, g - hh + 4, hx + 7, g - hh + 7, EL.GLASS);
+        rect(hx - 1, g - hh - 2, hx + hw + 1, g - hh - 1, EL.WOOD);
+      };
+      buildHouse(h1, 18, 16);
+      buildHouse(h1 + 24, 20, 20);
+      if (eng.spawnDummy) {
+        eng.spawnDummy(h1 + 8, g - 3);
+        eng.spawnDummy(h1 + 22, g - 2);
+        eng.spawnDummy(Math.min(W - 10, h1 + 34), g - 3);
+      }
+    }
+  },
+  {
+    id: 'castlesiege',
+    name: 'Castle Siege',
+    desc: 'Medieval Stone castle with battlements, Wooden gate, hanging Oil cauldrons, lit Wax/Wick torches, Gunpowder cellar & defenders. Test Cluster Bombs, Bunker Busters or Grey Goo!',
+    build(eng) {
+      eng.clear();
+      const W = eng.w, H = eng.h;
+      const rect = (x0, y0, x1, y1, id, t = null) => {
+        for (let y = Math.max(0, Math.round(y0)); y <= Math.min(H - 1, Math.round(y1)); y++)
+          for (let x = Math.max(0, Math.round(x0)); x <= Math.min(W - 1, Math.round(x1)); x++) eng.setCell(x, y, id, 0, t);
+      };
+      const g = H - 8;
+      rect(0, g, W - 1, H - 1, EL.SOIL);
+      rect(0, g + 3, W - 1, H - 1, EL.STONE);
+      const cx0 = Math.round(W * 0.24), cx1 = Math.round(W * 0.86);
+      const wallH = Math.min(48, Math.round(H * 0.34));
+      const topY = g - wallH;
+      // Outer castle walls (left gatehouse + right keep)
+      rect(cx0, topY, cx0 + 10, g - 1, EL.STONE);
+      // Wooden drawbridge gate arch
+      rect(cx0 + 2, g - 18, cx0 + 8, g - 1, EL.WOOD);
+      // Crenellations on left wall
+      for (let x = cx0; x <= cx0 + 10; x += 4) rect(x, topY - 4, x + 1, topY - 1, EL.STONE);
+      // Hanging Oil cauldron on outer parapet
+      rect(cx0 - 4, topY + 2, cx0 - 1, topY + 6, EL.IRON);
+      rect(cx0 - 3, topY + 2, cx0 - 2, topY + 4, EL.OIL);
+      // Courtyard floor & Gunpowder cellar underneath
+      rect(cx0 + 11, g - 1, cx1 - 1, g - 1, EL.BRICK);
+      rect(cx0 + 20, g + 1, cx0 + 36, g + 4, EL.GUNPOWDER);
+      // Tall medieval Keep on the right
+      const kx0 = Math.round((cx0 + cx1) * 0.52), kx1 = cx1;
+      const kTop = Math.max(12, topY - 22);
+      rect(kx0, kTop, kx1, g - 1, EL.STONE);
+      rect(kx0 + 4, kTop + 4, kx1 - 4, g - 2, 0);
+      // Wooden floors inside keep
+      const midY = Math.round((kTop + g) * 0.5);
+      rect(kx0 + 4, midY, kx1 - 4, midY + 1, EL.WOOD);
+      // Battlements on keep
+      for (let x = kx0; x <= kx1; x += 5) rect(x, kTop - 4, x + 2, kTop - 1, EL.STONE);
+      // Lit Wax + Wick candle torches on battlements & courtyard!
+      const placeTorch = (tx, ty) => {
+        rect(tx - 1, ty - 4, tx + 1, ty, EL.WAX);
+        rect(tx, ty - 7, tx, ty - 4, EL.WICK);
+        eng.setCell(tx, ty - 8, EL.FIRE, 0, 620);
+      };
+      placeTorch(cx0 + 5, topY - 1);
+      placeTorch(kx0 + 6, kTop - 1);
+      placeTorch(kx1 - 6, kTop - 1);
+      // Defenders
+      if (eng.spawnDummy) {
+        eng.spawnDummy(cx0 + 5, topY - 2);
+        eng.spawnDummy(cx0 + 26, g - 3);
+        eng.spawnDummy(kx0 + 12, midY - 2);
+        eng.spawnDummy(kx0 + 14, kTop - 2);
+      }
+    }
+  }
+);

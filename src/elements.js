@@ -553,3 +553,56 @@ TOOLS.push(
   { id: -15, key: 'SHOCK_TOOL', name: 'Shockwave', color: [226, 214, 190], desc: 'Tap anywhere to fire a pure air-cannon shockwave (no fire). Shatters glass, blows out weak & rusted walls, launches debris, snuffs flames and knocks Dummies flying.' },
   { id: -16, key: 'TORNADO', name: 'Tornado', color: [176, 160, 140], desc: 'Tap to spawn a swirling vortex that sweeps across the map, lifting sand, water, fire, debris & Dummies before flinging them outward. Fades after a few seconds.' }
 );
+
+// ==================== v2.7 NUCLEAR, POWER, NANOBOTS, EXOTIC, WEAPONS, OPTICS & ALCHEMY ====================
+// Upgrade existing elements with v2.7 descriptions & physics properties (no duplicate IDs!)
+Object.assign(ELEMENTS[EL.URANIUM], {
+  desc: 'Fissile nuclear fuel! Emits spontaneous Neutrons; splits when struck by Neutrons releasing intense heat + 2 new Neutrons. Overheating >1800°C melts down into Corium!'
+});
+Object.assign(ELEMENTS[EL.PLUTONIUM], {
+  desc: 'Critical fissile fuel! Much more reactive than Uranium — chain-reacts rapidly with Neutrons and melts down into Corium past 1800°C!'
+});
+Object.assign(ELEMENTS[EL.ANTIMATTER], {
+  color: [168, 92, 224],
+  desc: 'Unstable violet-white exotic matter! Annihilates ANY non-empty pixel it touches (even Steel, Hardened or Wall) in a massive shockwave + heat burst!'
+});
+Object.assign(ELEMENTS[EL.MERCURY], {
+  elec: 1.0,
+  color: [196, 202, 210],
+  desc: 'Super-heavy bright-silver conductive liquid metal! Sinks beneath Water/Oil/Acid, pools in heavy droplets, conducts electricity cleanly & forms Amalgams.'
+});
+Object.assign(ELEMENTS[EL.SPONGE], {
+  elec: 0.5,
+  desc: 'Porous ochre solid! Absorbs touching Water, Acid, Oil, Bleach, Ammonia or Potions (darkening as it fills) and squeezes them back out when heated >90°C or electrified!'
+});
+Object.assign(ELEMENTS[EL.WAX], {
+  desc: 'Warm cream solid (MP 62°C)! Melts into molten wax that slowly drips down into stalactites & puddles, and fuels burning Wick like a real candle.'
+});
+Object.assign(ELEMENTS[EL.LASER], {
+  desc: 'Starts OFF — wire to Battery/Switch/Turbine/Solar Panel! Fires a focused beam that bounces off Mirrors, splits in Prisms & Beam Splitters, focuses super-hot in Lenses, and powers Solar Panels!'
+});
+
+// 12 New v2.7 Elements
+defEl('GRAPHITE',          { name: 'Graphite',          short: 'Graphite', cat: 'machines', state: STATE_SOLID,   color: [68, 70, 76],    grain: 8,  density: 2.2,  mp: 3500, cond: 0.65, elec: 0.70, acidRes: 3, pattern: 2, desc: 'Nuclear control rod! Safely absorbs passing Neutrons into gentle heat without chain-reacting. Erase rods to trigger a reactor meltdown!' });
+defEl('CORIUM',            { name: 'Corium',            short: 'Corium',   cat: 'boom',     state: STATE_LIQUID,  color: [244, 128, 38],  grain: 14, density: 14.5, defaultTemp: 2500, cond: 0.75, radioactive: 3, desc: 'Ultra-hot molten nuclear meltdown slag (2500°C+)! Slowly eats straight down through Concrete, Steel, Brick & Stone, emits neutrons and boils Water violently into Steam.' });
+defEl('TURBINE',           { name: 'Turbine',           short: 'Turbine',  cat: 'machines', state: STATE_MACHINE, color: [152, 134, 96],  grain: 10, density: 99,   cond: 0.35, elec: 1.0, acidRes: 3, pattern: 1, desc: 'Power generator! Generates live electricity into adjacent Wires & Machines whenever rising Steam, flowing Water, or fast Wind hits it — no Battery needed!' });
+defEl('SOLAR_PANEL',       { name: 'Solar Panel',       short: 'Solar',    cat: 'machines', state: STATE_MACHINE, color: [56, 62, 112],   grain: 6,  density: 99,   cond: 0.30, elec: 1.0, acidRes: 3, pattern: 2, desc: 'Slate-indigo collector! Generates steady electricity into adjacent Wires & Machines whenever struck by a Laser beam, Plasma, or bright nearby Fire.' });
+defEl('GREY_GOO',          { name: 'Grey Goo',          short: 'GreyGoo',  cat: 'boom',     state: STATE_POWDER,  color: [118, 112, 132], grain: 18, density: 4.2,  mp: 1500, cond: 0.25, desc: 'Self-replicating nanobot swarm! Slowly consumes touching solids (Wood, Brick, Concrete, Steel, Glass) to multiply. Freeze <-40°C, melt >1500°C, or fry with EMP!' });
+defEl('REPAIR_BOT',        { name: 'Repair Bots',       short: 'RepairBt', cat: 'machines', state: STATE_POWDER,  color: [228, 174, 62],  grain: 14, density: 3.5,  mp: 1400, cond: 0.25, desc: 'Amber-gold nanobots! Crawl along Brick, Concrete, Steel, Wood & Glass structures and patch holes & cracks automatically (fried by EMP).' });
+defEl('STRANGE_MATTER',    { name: 'Strange Matter',    short: 'Strange',  cat: 'boom',     state: STATE_POWDER,  color: [146, 56, 178],  grain: 20, density: 18.0, mp: 9999, cond: 0.30, desc: 'Deep magenta-indigo exotic matter! Slowly converts touching solids & liquids into more Strange Matter. Contain in air/Wall or freeze <-60°C with Liquid N2!' });
+defEl('PRISM',             { name: 'Prism',             short: 'Prism',    cat: 'machines', state: STATE_SOLID,   color: [226, 214, 192], grain: 4,  density: 2.8,  mp: 1800, cond: 0.15, acidRes: 3, pattern: 3, desc: 'Faceted optical crystal! Splits any incoming Laser beam into 3 angled beams (warm red, gold & royal violet) fanning outward.' });
+defEl('LENS',              { name: 'Lens',              short: 'Lens',     cat: 'machines', state: STATE_SOLID,   color: [206, 202, 218], grain: 4,  density: 2.6,  mp: 1700, cond: 0.15, acidRes: 3, pattern: 3, desc: 'Focusing optic! Amplifies any passing Laser beam into a super-hot amber-white cutting ray that melts straight through Steel, Concrete & Brick.' });
+defEl('BEAM_SPLITTER',     { name: 'Beam Splitter',     short: 'Splitter', cat: 'machines', state: STATE_SOLID,   color: [184, 176, 196], grain: 6,  density: 3.0,  mp: 1800, cond: 0.18, acidRes: 3, pattern: 3, desc: 'Semi-reflective optic! Splits an incoming Laser 50/50 — one beam passes straight through while a second reflects at 90°.' });
+defEl('PHILOSOPHER_STONE', { name: "Philosopher's Stone", short: 'PhilStn', cat: 'earth',   state: STATE_SOLID,   color: [196, 36, 62],   grain: 14, density: 12.0, mp: 4000, cond: 0.30, acidRes: 3, pattern: 3, desc: 'Crimson alchemical crystal! Slowly transmutes touching Lead, Iron, Steel, Stone, Brick, Copper & Tin into pure Gold with golden shimmer sparks.' });
+defEl('WICK',              { name: 'Wick',              short: 'Wick',     cat: 'boom',     state: STATE_SOLID,   color: [186, 162, 122], grain: 10, density: 0.9,  cond: 0.08, flammable: 0.15, burnTemp: 170, isOrganic: true, desc: 'Braided candle cord! Burns very slowly when lit while gently melting nearby Wax — burns even longer when embedded in Wax like a real candle.' });
+
+// 7 New v2.7 Tools
+TOOLS.push(
+  { id: -17, key: 'NEUTRON',       name: 'Neutrons',      color: [248, 216, 118], desc: 'Tap or drag to fire fast Neutron particles! Splits Uranium & Plutonium atoms for real chain reactions; safely absorbed by Graphite rods.' },
+  { id: -18, key: 'EMP_TOOL',      name: 'EMP',           color: [126, 112, 232], desc: 'Tap anywhere to emit an indigo-silver electromagnetic pulse ring! Fries Grey Goo & Repair Bots into dust and shorts out wired machines for ~3s.' },
+  { id: -19, key: 'BUNKER_BUSTER', name: 'Bunker Buster', color: [218, 124, 52],  desc: 'Armored penetrator missile! Drag to aim (or tap) — drills deep through 25-35px of Concrete, Brick & Steel before detonating underground!' },
+  { id: -20, key: 'CLUSTER_BOMB',  name: 'Cluster Bomb',  color: [226, 94, 54],   desc: 'Arcing munition shell! Drag to aim (or tap) — splits midair into 11 sub-munitions that carpet-bomb a wide area with staggered blasts & shockwaves.' },
+  { id: -21, key: 'FLAMETHROWER',  name: 'Flamethrower',  color: [244, 134, 42],  desc: 'Hold & drag to spray a pressurized directional stream of sticky burning fuel + wind push that coats walls, drips down ledges & pools on floors.' },
+  { id: -22, key: 'PLASMA_CUTTER', name: 'Plasma Cutter', color: [250, 214, 126], desc: 'Precision super-hot amber-white cutting torch! Slices razor-thin molten cuts straight through Steel, Iron, Concrete & Hardened vaults.' },
+  { id: -23, key: 'ORBITAL_LASER', name: 'Orbital Laser', color: [246, 168, 56],  desc: 'Tap anywhere to call down a fierce vertical sky beam for ~1.2s! Vaporizes a clean shaft through buildings, Steel & ground with radial shockwaves.' }
+);
