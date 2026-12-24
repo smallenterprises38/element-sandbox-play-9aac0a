@@ -204,6 +204,9 @@
       case 'spark': engine.applySparkBrush(gx, gy, r); break;
       case 'blast': engine.explode(gx, gy, Math.max(5, r + 3), 1600); break;
       case 'lightning': engine.applyLightningBrush(gx, gy, r); break;
+      case 'wind':    engine.applyWindTool(gx, gy, r, vx, vy); break;
+      case 'shock':   engine.shockwaveTool(gx, gy, r); break;
+      case 'tornado': engine.spawnTornado(gx, gy); break;
     }
   }
 
@@ -372,7 +375,7 @@
 
     if (!state.pointerDown) return;
     updateBrushRing(clientX, clientY, true);
-    if (state.mode === 'blast' || state.mode === 'lightning') {
+    if (state.mode === 'blast' || state.mode === 'lightning' || state.mode === 'shock' || state.mode === 'tornado') {
       if (Math.hypot(gx - state.lastGX, gy - state.lastGY) >= 6) {
         applyAt(gx, gy, 0, 0);
         state.lastGX = gx;
@@ -708,9 +711,9 @@
       if (el.id === EL.SWITCH) badges.push({ t: 'Tap to Toggle', c: 'elec' });
       infoDescEl.textContent = el.desc || '';
     } else {
-      const toolKeyMap = { heat: 'HEAT', cool: 'FREEZE', spark: 'SPARK', blast: 'BLAST', mix: 'STIR', erase: 'ERASER', lightning: 'LIGHTNING', rifle: 'RIFLE', shotgun: 'SHOTGUN', railgun: 'RAILGUN', rpg: 'RPG', meteor: 'METEOR', nuke: 'NUKE' };
+      const toolKeyMap = { heat: 'HEAT', cool: 'FREEZE', spark: 'SPARK', blast: 'BLAST', mix: 'STIR', erase: 'ERASER', lightning: 'LIGHTNING', rifle: 'RIFLE', shotgun: 'SHOTGUN', railgun: 'RAILGUN', rpg: 'RPG', meteor: 'METEOR', nuke: 'NUKE', wind: 'WIND_TOOL', shock: 'SHOCK_TOOL', tornado: 'TORNADO' };
       const tool = TOOLS.find(t => t.key === toolKeyMap[state.mode]);
-      const names = { heat: 'Heat Up', mix: 'Move / Mix', cool: 'Cool Down', erase: 'Eraser', spark: 'Spark', blast: 'Blast', lightning: 'Lightning', rifle: 'Rifle', shotgun: 'Shotgun', railgun: 'Railgun', rpg: 'RPG', meteor: 'Meteor', nuke: 'Nuke' };
+      const names = { heat: 'Heat Up', mix: 'Move / Mix', cool: 'Cool Down', erase: 'Eraser', spark: 'Spark', blast: 'Blast', lightning: 'Lightning', rifle: 'Rifle', shotgun: 'Shotgun', railgun: 'Railgun', rpg: 'RPG', meteor: 'Meteor', nuke: 'Nuke', wind: 'Wind', shock: 'Shockwave', tornado: 'Tornado' };
       infoNameEl.textContent = names[state.mode] || (tool ? tool.name : state.mode);
       if (state.mode === 'heat') badges.push({ t: '+40°C/frame', c: 'hot' });
       else if (state.mode === 'cool') badges.push({ t: '-40°C/frame', c: 'cold' });
@@ -734,7 +737,7 @@
       activeSwatch.style.background = `rgb(${el.color[0]},${el.color[1]},${el.color[2]})`;
       activeLabel.textContent = el.name;
     } else {
-      const names = { heat: 'Heat Up', mix: 'Move / Mix', cool: 'Cool Down', erase: 'Eraser', spark: 'Spark', blast: 'Blast', lightning: 'Lightning', rifle: 'Rifle', shotgun: 'Shotgun', railgun: 'Railgun', rpg: 'RPG', meteor: 'Meteor', nuke: 'Nuke' };
+      const names = { heat: 'Heat Up', mix: 'Move / Mix', cool: 'Cool Down', erase: 'Eraser', spark: 'Spark', blast: 'Blast', lightning: 'Lightning', rifle: 'Rifle', shotgun: 'Shotgun', railgun: 'Railgun', rpg: 'RPG', meteor: 'Meteor', nuke: 'Nuke', wind: 'Wind', shock: 'Shockwave', tornado: 'Tornado' };
       const cols = { heat: '#e87a32', mix: '#d8a64c', cool: '#bfc6d6', erase: '#7a7066', spark: '#f2ce52', blast: '#dc4e34', lightning: '#f4d268', rifle: '#c49648', shotgun: '#b0623a', railgun: '#e86034', rpg: '#cc7838', meteor: '#de5c28', nuke: '#e2963c' };
       activeSwatch.style.background = cols[state.mode] || '#e8963a';
       activeLabel.textContent = names[state.mode] || state.mode;
@@ -837,7 +840,7 @@
 
     if (!q && state.activeCat === 'tools') {
       TOOLS.forEach(t => {
-        const modeMap = { HEAT: 'heat', FREEZE: 'cool', SPARK: 'spark', BLAST: 'blast', STIR: 'mix', ERASER: 'erase', LIGHTNING: 'lightning', RIFLE: 'rifle', SHOTGUN: 'shotgun', RAILGUN: 'railgun', RPG: 'rpg', METEOR: 'meteor', NUKE: 'nuke' };
+        const modeMap = { HEAT: 'heat', FREEZE: 'cool', SPARK: 'spark', BLAST: 'blast', STIR: 'mix', ERASER: 'erase', LIGHTNING: 'lightning', RIFLE: 'rifle', SHOTGUN: 'shotgun', RAILGUN: 'railgun', RPG: 'rpg', METEOR: 'meteor', NUKE: 'nuke', WIND_TOOL: 'wind', SHOCK_TOOL: 'shock', TORNADO: 'tornado' };
         const m = modeMap[t.key] || 'paint';
         const btn = document.createElement('button');
         btn.className = 'el-pill' + (state.mode === m ? ' selected' : '');

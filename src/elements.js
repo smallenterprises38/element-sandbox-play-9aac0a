@@ -540,3 +540,16 @@ defEl('SPRING_PAD', { name: 'Spring Pad', short: 'Spring', cat: 'machines', stat
 defEl('MIRROR',     { name: 'Mirror', cat: 'machines', state: STATE_MACHINE, color: [220, 224, 230], grain: 4, density: 99, cond: 0.2, acidRes: 3, desc: 'Polished reflector: bounces Laser beams 90° and ricochets Rifle/Shotgun rounds unharmed.' });
 EL.TERMITES = EL.TERMITE;
 ELEMENTS[EL.TERMITE].color = [181, 122, 59];
+
+// ==================== v2.6 WIND, SHOCKWAVES & CHEMISTRY ====================
+defEl('WET_CONCRETE', { name: 'Wet Concrete', short: 'WetConc', cat: 'earth', state: STATE_LIQUID, color: [150, 148, 142], grain: 10, density: 2.4, viscosity: 0.45, cond: 0.16, desc: 'Thick grey slurry you can pour into molds or cracks. Slowly cures into tough solid Concrete — faster near heat and open air.' });
+defEl('LIQ_AMMONIA',  { name: 'Ammonia (Liquid)', short: 'AmmoniaL', cat: 'liquids', state: STATE_LIQUID, color: [232, 226, 204], grain: 6, density: 0.9, cond: 0.25, isBase: true, bp: 60, boilTo: 'AMMONIA', desc: 'Clear ivory liquid ammonia. Cleans away Grime, Slime & Moss. Mix with Bleach and it reacts into heavy toxic Chlorine Gas!' });
+defEl('N2_MIST',      { name: 'Nitrogen Mist', short: 'N2 Mist', cat: 'gases', state: STATE_GAS, color: [214, 224, 236], grain: 10, density: 0.22, cond: 0.3, defaultTemp: -120, desc: 'Heavy, icy silver-white vapor boiled off Liquid Nitrogen. Sinks, chills everything it touches and snuffs flames.' });
+defEl('FLOUR',        { name: 'Flour', cat: 'earth', state: STATE_POWDER, color: [236, 226, 200], grain: 8, density: 0.6, cond: 0.06, flammable: 0.3, burnTemp: 260, isOrganic: true, desc: 'Fine flour dust. Harmless in a pile, but a dust cloud near Fire (or stirred up by wind) explodes in a fuel-air burst!' });
+defEl('COAL_DUST',    { name: 'Coal Dust', short: 'CoalDust', cat: 'earth', state: STATE_POWDER, color: [58, 54, 52], grain: 18, density: 0.8, cond: 0.1, flammable: 0.5, burnTemp: 300, desc: 'Powdered coal. Dust clouds ignite explosively near Fire and sparks.' });
+defEl('VACUUM',       { name: 'Vacuum', cat: 'machines', state: STATE_MACHINE, color: [150, 96, 70], grain: 10, density: 99, cond: 0.25, elec: 1.0, acidRes: 3, desc: 'Starts OFF — wire to Battery/Switch to power ON! Creates suction that pulls in nearby air, gases, smoke, powders, splashes & light debris.' });
+TOOLS.push(
+  { id: -14, key: 'WIND_TOOL', name: 'Wind', color: [214, 222, 230], desc: 'Drag across the canvas to blow a gust of wind in the direction of your swipe! Pushes smoke, gases, fire, powders, splashes & debris.' },
+  { id: -15, key: 'SHOCK_TOOL', name: 'Shockwave', color: [226, 214, 190], desc: 'Tap anywhere to fire a pure air-cannon shockwave (no fire). Shatters glass, blows out weak & rusted walls, launches debris, snuffs flames and knocks Dummies flying.' },
+  { id: -16, key: 'TORNADO', name: 'Tornado', color: [176, 160, 140], desc: 'Tap to spawn a swirling vortex that sweeps across the map, lifting sand, water, fire, debris & Dummies before flinging them outward. Fades after a few seconds.' }
+);

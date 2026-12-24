@@ -1994,9 +1994,7 @@ class SandboxEngine {
           return true;
         }
         if (nid === EL.SODIUM) {
-          this.mat[j] = EL.HYDROGEN;
-          this.explode(j % W, (j / W) | 0, 6, 1300);
-          return true;
+          continue; // v2.6: handled by Sodium itself (fizz, skitter, then boom) in chem.js
         }
         if (nid === EL.LITHIUM) {
           this.setCell(j % W, (j / W) | 0, EL.FIRE, 0, 900);
@@ -2962,7 +2960,7 @@ class SandboxEngine {
       const p = this.fx[k];
       const px = p.x | 0, py = p.y | 0;
       if (px >= 0 && px < W && py >= 0 && py < H) {
-        p32[py * W + px] = p.kind === 1 ? 0xFF429EF4 : p.kind === 2 ? 0xFFDDD8D0 : p.kind === 3 ? 0xFF7AE4FC : 0xFF344CF2; // Amber ember / silver frost / golden lightning / warm-red laser
+        p32[py * W + px] = p.kind === 1 ? 0xFF429EF4 : p.kind === 2 ? 0xFFDDD8D0 : p.kind === 3 ? 0xFF7AE4FC : p.kind === 5 ? 0xFFC0F0FF : 0xFF344CF2; // Amber ember / silver frost / golden lightning / warm-red laser
       }
     }
 

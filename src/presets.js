@@ -473,3 +473,66 @@ PRESETS.push(
   }
 );
 
+
+// ==================== v2.6 PRESET: Wind & Chem Lab ====================
+PRESETS.push({
+  id: 'windlab',
+  name: 'Wind & Chem Lab',
+  desc: 'Wired Fan wind tunnel with a glass target wall, Thermite over Steel, Sodium over Water, Bleach + Ammonia tanks & a Wet Concrete mold. Flip the Switch!',
+  build(eng) {
+    eng.clear();
+    const W = eng.w, H = eng.h;
+    const rect = (x0, y0, x1, y1, id, t = null) => {
+      for (let y = Math.max(0, Math.round(y0)); y <= Math.min(H - 1, Math.round(y1)); y++)
+        for (let x = Math.max(0, Math.round(x0)); x <= Math.min(W - 1, Math.round(x1)); x++) eng.setCell(x, y, id, 0, t);
+    };
+    const box = (x0, y0, x1, y1, id) => { rect(x0, y0, x1, y0, id); rect(x0, y1, x1, y1, id); rect(x0, y0, x0, y1, id); rect(x1, y0, x1, y1, id); };
+    const g = H - 8;
+    rect(0, g, W - 1, H - 1, EL.STONE);
+    // ---- Wind tunnel (upper half): fan backed by wall, glass target wall, switch + battery ----
+    const ty0 = Math.round(H * 0.12), ty1 = Math.round(H * 0.40);
+    rect(2, ty0, W - 3, ty0, EL.STEEL);          // tunnel ceiling
+    rect(2, ty1, W - 3, ty1, EL.STEEL);          // tunnel floor
+    rect(2, ty0, 2, ty1, EL.STEEL);              // back wall
+    rect(3, ty0 + 1, 4, ty1 - 1, EL.FAN);        // fan bank against back wall -> blows right
+    const gx = Math.round(W * 0.62);
+    rect(gx, ty0 + 1, gx, ty1 - 1, EL.GLASS);    // glass target wall
+    rect(gx + 1, ty1 - 3, Math.round(W * 0.85), ty1 - 1, EL.SAND);
+    if (eng.spawnDummy) { eng.spawnDummy(Math.round(W * 0.40), ty1 - 1); eng.spawnDummy(Math.round(W * 0.48), ty1 - 1); }
+    // wiring under the tunnel floor: battery -> switch -> fan
+    rect(3, ty1 + 1, 3, ty1 + 3, EL.WIRE);
+    eng.setCell(4, ty1 + 3, EL.BATTERY);
+    eng.setCell(5, ty1 + 3, EL.SWITCH);
+    rect(6, ty1 + 3, 9, ty1 + 3, EL.WIRE);
+    rect(9, ty1 + 1, 9, ty1 + 3, EL.WIRE);
+    eng.setCell(9, ty1 + 1, EL.VACUUM);
+    // ---- Chemistry bench (lower half) ----
+    const by = g - 1;
+    const cw = Math.round(W / 5);
+    // Thermite over steel plate
+    rect(4, by - 1, cw - 3, by, EL.STEEL);
+    rect(6, by - 4, cw - 5, by - 2, EL.THERMITE);
+    // Sodium on a stand above a water tank
+    const s0 = cw + 2, s1 = cw * 2 - 2;
+    box(s0, by - 12, s1, by, EL.GLASS);
+    rect(s0 + 1, by - 6, s1 - 1, by - 1, EL.WATER);
+    rect(s0 + 3, by - 11, s1 - 3, by - 10, EL.SODIUM);
+    // Bleach | Ammonia tanks side by side with a thin glass divider
+    const b0 = cw * 2 + 2, b1 = cw * 3 - 2, mid = Math.round((b0 + b1) / 2);
+    box(b0, by - 14, b1, by, EL.GLASS);
+    rect(mid, by - 13, mid, by - 1, EL.GLASS);
+    rect(b0 + 1, by - 9, mid - 1, by - 1, EL.BLEACH);
+    rect(mid + 1, by - 9, b1 - 1, by - 1, EL.LIQ_AMMONIA);
+    // Liquid nitrogen + dry ice over water
+    const n0 = cw * 3 + 2, n1 = cw * 4 - 2;
+    box(n0, by - 12, n1, by, EL.GLASS);
+    rect(n0 + 1, by - 5, n1 - 1, by - 1, EL.WATER);
+    rect(n0 + 2, by - 11, n1 - 2, by - 9, EL.LIQUID_N2);
+    rect(n0 + 2, by - 7, n0 + 4, by - 6, EL.DRY_ICE);
+    // Wet concrete mold
+    const c0 = cw * 4 + 2, c1 = W - 4;
+    box(c0, by - 12, c1, by, EL.BRICK);
+    rect(c0 + 1, by - 7, c1 - 1, by - 1, EL.WET_CONCRETE);
+    rect(c1 - 3, by - 11, c1 - 1, by - 9, EL.MAGNESIUM);
+  }
+});

@@ -10,6 +10,8 @@ js_parts = [
     (root / "src/engine.js").read_text(encoding="utf-8"),
     (root / "src/surprise.js").read_text(encoding="utf-8"),
     (root / "src/potions.js").read_text(encoding="utf-8"),
+    (root / "src/air.js").read_text(encoding="utf-8"),
+    (root / "src/chem.js").read_text(encoding="utf-8"),
     (root / "src/presets.js").read_text(encoding="utf-8"),
     (root / "src/ui.js").read_text(encoding="utf-8"),
 ]
