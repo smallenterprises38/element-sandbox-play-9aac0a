@@ -765,5 +765,87 @@ PRESETS.push(
         eng.spawnDummy(kx0 + 14, kTop - 2);
       }
     }
+  },
+  {
+    id: 'alchemylab',
+    name: 'Alchemy & Reactions Lab',
+    desc: '7 ready-to-play chemistry & physics bays: Electrolysis tank (flip Switch!), Elephant Toothpaste, Carbon Snake, underwater White Phosphorus, levitating Superconductor, climbing Liquid Helium & Thermochromic heat wall!',
+    build(eng) {
+      eng.clear();
+      const W = eng.w, H = eng.h;
+      const rect = (x0, y0, x1, y1, id, t = null) => {
+        for (let y = Math.max(0, Math.round(y0)); y <= Math.min(H - 1, Math.round(y1)); y++)
+          for (let x = Math.max(0, Math.round(x0)); x <= Math.min(W - 1, Math.round(x1)); x++) eng.setCell(x, y, id, 0, t);
+      };
+      const glassCup = (x0, y0, x1, y1) => {
+        rect(x0, y0, x0 + 1, y1, EL.GLASS);
+        rect(x1 - 1, y0, x1, y1, EL.GLASS);
+        rect(x0, y1 - 1, x1, y1, EL.GLASS);
+      };
+
+      const floorY = H - 6;
+      const midY = Math.round(H * 0.50);
+      // Lab floor & upper shelf
+      rect(0, floorY, W - 1, H - 1, EL.WALL);
+      rect(4, midY, W - 5, midY + 2, EL.CONCRETE);
+
+      // ---- TOP ROW (above midY): 4 Bays ----
+      const bw = Math.floor((W - 24) / 4);
+      // Bay 1: Electrolysis Chamber (Water + Battery + Switch + Red/Blue Wire electrodes!)
+      const b1x = 6;
+      glassCup(b1x, midY - 28, b1x + bw - 4, midY - 1);
+      rect(b1x + 2, midY - 16, b1x + bw - 6, midY - 3, EL.WATER);
+      rect(b1x + 4, midY - 24, b1x + 4, midY - 6, EL.WIRE);
+      rect(b1x + bw - 8, midY - 24, b1x + bw - 8, midY - 6, EL.BLUE_WIRE);
+      rect(b1x + 3, midY - 32, b1x + 6, midY - 29, EL.BATTERY);
+      rect(b1x + 4, midY - 28, b1x + 4, midY - 25, EL.SWITCH);
+      // Turn the switch ON initially so electrolysis bubbles immediately!
+      for (let sy = midY - 28; sy <= midY - 25; sy++) eng.life[sy * W + (b1x + 4)] = 1;
+
+      // Bay 2: Elephant Toothpaste Beaker (Peroxide + Soap Foam + Potassium catalyst!)
+      const b2x = b1x + bw + 4;
+      glassCup(b2x, midY - 26, b2x + bw - 4, midY - 1);
+      rect(b2x + 2, midY - 12, b2x + bw - 6, midY - 3, EL.PEROXIDE);
+      rect(b2x + 2, midY - 16, b2x + bw - 6, midY - 13, EL.SOAP_FOAM);
+      rect(b2x + Math.floor(bw / 2) - 3, midY - 20, b2x + Math.floor(bw / 2), midY - 18, EL.POTASSIUM);
+
+      // Bay 3: Carbon Snake Beaker (Sugar + Sulfuric Acid!)
+      const b3x = b2x + bw + 4;
+      glassCup(b3x, midY - 26, b3x + bw - 4, midY - 1);
+      rect(b3x + 2, midY - 10, b3x + bw - 6, midY - 3, EL.SUGAR);
+      rect(b3x + 4, midY - 15, b3x + bw - 8, midY - 11, EL.SULFURIC_ACID);
+
+      // Bay 4: White Phosphorus safely submerged underwater!
+      const b4x = b3x + bw + 4;
+      glassCup(b4x, midY - 26, Math.min(W - 6, b4x + bw - 4), midY - 1);
+      const b4r = Math.min(W - 8, b4x + bw - 6);
+      rect(b4x + 2, midY - 20, b4r, midY - 3, EL.WATER);
+      rect(b4x + 5, midY - 8, Math.max(b4x + 7, b4r - 3), midY - 3, EL.WHITE_PHOSPHORUS);
+
+      // ---- BOTTOM ROW (above floorY): 3 Bays ----
+      const bbW = Math.floor((W - 20) / 3);
+      // Bay 5: Quantum Superconductor levitating over a Magnet (chilled at -180°C)!
+      const b5x = 8;
+      rect(b5x + 6, floorY - 6, b5x + bbW - 10, floorY - 1, EL.MAGNET);
+      rect(b5x + 8, floorY - 19, b5x + bbW - 12, floorY - 16, EL.SUPERCONDUCTOR, -180);
+      // Small Liquid N2 reserve beside it
+      glassCup(b5x, floorY - 14, b5x + 5, floorY - 1);
+      rect(b5x + 2, floorY - 10, b5x + 3, floorY - 3, EL.LIQUID_N2, -196);
+
+      // Bay 6: Liquid Helium Superfluid Cup (watch it creep up walls & over the rim!)
+      const b6x = b5x + bbW + 4;
+      glassCup(b6x + 6, floorY - 22, b6x + bbW - 10, floorY - 1);
+      rect(b6x + 8, floorY - 16, b6x + bbW - 12, floorY - 3, EL.LIQ_HELIUM, -269);
+
+      // Bay 7: Thermochromic Heat-Gauge Wall between Cooler & Heater!
+      const b7x = b6x + bbW + 4;
+      const b7r = Math.min(W - 6, b7x + bbW - 4);
+      const tTop = floorY - 28;
+      // Left Cooler, middle Thermochromic Wall, right Heater
+      rect(b7x, tTop, b7x + 3, floorY - 1, EL.COOLER, -80);
+      rect(b7x + 4, tTop, b7r - 4, floorY - 1, EL.THERMO_BLOCK, 22);
+      rect(b7r - 3, tTop, b7r, floorY - 1, EL.HEATER, 650);
+    }
   }
+
 );

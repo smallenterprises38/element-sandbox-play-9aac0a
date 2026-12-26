@@ -13,6 +13,7 @@ js_parts = [
     (root / "src/air.js").read_text(encoding="utf-8"),
     (root / "src/chem.js").read_text(encoding="utf-8"),
     (root / "src/v27.js").read_text(encoding="utf-8"),
+    (root / "src/v28.js").read_text(encoding="utf-8"),
     (root / "src/presets.js").read_text(encoding="utf-8"),
     (root / "src/ui.js").read_text(encoding="utf-8"),
 ]
@@ -76,7 +77,7 @@ html = f"""<!DOCTYPE html>
       </div>
       <button id="btn-fill" class="fill-btn" type="button" title="Paint only into empty space without erasing existing materials">Fill</button>
       <button id="btn-shape" class="fill-btn" type="button" title="Shape: Free / Line / Box">Free</button>
-      <input id="el-search" type="search" placeholder="Search 220+..." autocomplete="off">
+      <input id="el-search" type="search" placeholder="Search 235+..." autocomplete="off">
     </div>
 
     <div id="cat-tabs"></div>
